@@ -352,8 +352,14 @@ class BaseImageIF(DataProductIF):
 
     blank_img = nepi_img.create_cv2_blank_img(last_width, last_height, color_rgb = (0, 0, 0) )
 
-    last_pub_time = None
+    encoding = 'bgr8'
 
+    get_latency_time = 0
+    process_time = 0
+    pub_latency = 0
+    pub_time_sec = 0
+    last_pub_sec = 0
+    
     click_text_enabled = False
     click_crosshair_enabled = False
     click_target_enabled = False
@@ -2130,7 +2136,7 @@ class BaseImageIF(DataProductIF):
         # Published Data Info
         self.status_msg.source_description = self.data_source_description
         self.status_msg.end_description = self.data_ref_description
-        self.status_msg.encoding = 'bgr8'
+        self.status_msg.encoding = self.encoding
         self.status_msg.width_px = 0
         self.status_msg.height_px = 0
 
@@ -2543,6 +2549,14 @@ class BaseImageIF(DataProductIF):
 
         status_msg.publishing = self.needs_data
 
+
+        status_msg.encoding = self.encoding
+        status_msg.get_latency_time = self.get_latency_time
+        status_msg.process_time = self.process_time
+        status_msg.pub_latency_time = self.pub_latency
+        status_msg.last_pub_sec = self.last_pub_sec
+        
+
         avg_rate = 0
         if len(self.time_list) > 0:
             avg_time = sum(self.time_list) / len(self.time_list)
@@ -2550,7 +2564,7 @@ class BaseImageIF(DataProductIF):
                 avg_rate = float(1) / avg_time
         status_msg.avg_pub_rate = avg_rate
 
-
+        self.status_msg = status_msg
         return status_msg
 
 
@@ -3021,8 +3035,8 @@ class BaseImageIF(DataProductIF):
             try: # Catch for lost camera in middle of send
                 
         
+                self.encoding = encoding
 
-                self.status_msg.encoding = encoding
                 #self.msg_if.pub_debug("Got timestamp: " + str(timestamp) )
                 if timestamp == None:
                     timestamp = source_status_dict.get('timestamp',nepi_utils.get_time())
@@ -3032,9 +3046,10 @@ class BaseImageIF(DataProductIF):
 
 
                 current_time = nepi_utils.get_time()
-                latency = (current_time - timestamp)
-                self.status_msg.get_latency_time = latency
-                #self.msg_if.pub_debug("Get Data Latency: {:.2f}".format(latency) , throttle_s = 30)
+                get_latency_time = (current_time - timestamp)
+                self.get_latency_time = get_latency_time
+                #self.msg_if.pub_debug("Get Data Latency: {:.2f}".format(get_latency_time) , throttle_s = 30)
+
 
                 # Start Img Pub Process
                 start_time = nepi_utils.get_time()   
@@ -3396,25 +3411,23 @@ class BaseImageIF(DataProductIF):
                             self.save_data_if.save(self.data_product,cv2_img,timestamp)
                         
                         # Update stats
-                        process_time = round( (nepi_utils.get_time() - start_time) , 3)
-                        self.status_msg.process_time = process_time
-                        latency = (current_time - timestamp)
-                        self.status_msg.pub_latency_time = latency
+                        self.process_time = round( (nepi_utils.get_time() - start_time) , 3)
+                        pub_latency = (current_time - timestamp)
+                        self.pub_latency = pub_latency
+
+
+                        
                         
 
-                        if self.last_pub_time is None:
-                            self.last_pub_time = nepi_utils.get_time()
+                        if self.last_pub_sec == 0:
+                            self.last_pub_sec = nepi_utils.get_time()
                         else:
                             cur_time = nepi_utils.get_time()
-                            pub_time_sec = cur_time - self.last_pub_time
-                            self.last_pub_time = cur_time
-                            self.status_msg.last_pub_sec = pub_time_sec
-
+                            pub_time_sec = cur_time - self.last_pub_sec
+                            self.last_pub_sec = cur_time
+                            self.last_pub_sec = pub_time_sec
                             self.time_list.pop(0)
                             self.time_list.append(pub_time_sec)
-
-
-
    
             except Exception as e:
                 self.msg_if.pub_debug("Failed to publish image: " + str(e) , throttle_s = 5)

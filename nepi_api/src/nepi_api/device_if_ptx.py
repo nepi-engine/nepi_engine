@@ -964,8 +964,11 @@ class PTXActuatorIF(DeviceIF):
                     speeds = []
                     for i in range(len(self.tilt_pos_history) - 1):
                         delta_time = self.tilt_time_history[i+1] - self.tilt_time_history[i]
-                        speed = (self.tilt_pos_history[i+1] - self.tilt_pos_history[i]) / delta_time
-                        speeds.append(speed)
+                        try:
+                            speed = (self.tilt_pos_history[i+1] - self.tilt_pos_history[i]) / delta_time
+                            speeds.append(speed)
+                        except:
+                            pass
                     self.speed_tilt_dps = sum(speeds) / len(speeds)
 
             #self.msg_if.pub_warn("Using PT position: " + str(self.current_position[0]) + " : " + str(self.current_position[1]))

@@ -218,7 +218,11 @@ class IDXDeviceIF(DeviceIF):
     perspective = 'pov'
 
     width_deg = DEFUALT_IMG_WIDTH_DEG
+    width_deg_px = -999
     height_deg = DEFUALT_IMG_HEIGHT_DEG
+    height_deg_px = -999
+    set_aspect_ratio = 1
+    current_aspect_ratio = 1
     
     color_image_width_px = 1
     color_image_height_px = 1
@@ -427,9 +431,17 @@ class IDXDeviceIF(DeviceIF):
                 'namespace': self.namespace,
                 'factory_val': self.width_deg
             },
+            'width_deg_px': {
+                'namespace': self.namespace,
+                'factory_val': self.width_deg_px
+            },
             'height_deg': {
                 'namespace': self.namespace,
                 'factory_val': self.height_deg
+            },
+            'height_deg_px': {
+                'namespace': self.namespace,
+                'factory_val': self.height_deg_px
             },
             'auto_adjust_ebabled': {
                 'namespace': self.namespace,
@@ -739,7 +751,9 @@ class IDXDeviceIF(DeviceIF):
 
 
         status_msg.width_deg = int(math.ceil(self.width_deg))
+        status_msg.width_deg_px = self.width_deg_px
         status_msg.height_deg = int(math.ceil(self.height_deg))
+        status_msg.height_deg_px = self.height_deg_px
 
         status_msg.color_image_width_deg = int(float(self.color_image_width_deg))
         status_msg.color_image_height_deg = int(float(self.color_image_height_deg))
@@ -836,7 +850,9 @@ class IDXDeviceIF(DeviceIF):
     def initCb(self,do_updates = False):
       if self.node_if is not None:
             self.width_deg = self.node_if.get_param(self.node_if_prefix + 'width_deg')
+            self.width_deg_px = self.node_if.get_param(self.node_if_prefix + 'width_deg_px')
             self.height_deg = self.node_if.get_param(self.node_if_prefix + 'height_deg')  
+            self.height_deg_px = self.node_if.get_param(self.node_if_prefix + 'height_deg_px')  
 
             max_framerate = self.node_if.get_param(self.node_if_prefix + 'max_framerate') 
             if max_framerate is not None:
@@ -977,7 +993,8 @@ class IDXDeviceIF(DeviceIF):
 
     def set_width_deg(self,width_deg):
         if width_deg > 10:
-            self.width_deg = int(float(width_deg))     
+            self.width_deg = int(float(width_deg))    
+            self.width_deg_px = -999 
             self.publish_status() # Updated inline here
             if self.node_if is not None:
                 self.node_if.set_param(self.node_if_prefix + 'width_deg', width_deg)
@@ -990,6 +1007,7 @@ class IDXDeviceIF(DeviceIF):
     def set_height_deg(self,height_deg):
         if height_deg > 10:
             self.height_deg = int(float(height_deg))
+            self.height_deg_px = -999 
             self.publish_status() # Updated inline here
             if self.node_if is not None:
                 self.node_if.set_param(self.node_if_prefix + 'height_deg', height_deg)
@@ -1274,27 +1292,38 @@ class IDXDeviceIF(DeviceIF):
                         # Get Image Info and Pub Status if Changed        
 
                         # Now process and publish image
-
-
-
-                        cv2_img = self.color_image_if.publish_cv2_img(cv2_img, encoding = encoding,
-                                                        timestamp = timestamp,
-                                                        width_deg = self.width_deg,
-                                                        height_deg = self.height_deg
-                                                        )
+                        [height,width] = cv2_img.shape[0:2]
                         
-                        self.color_image_width_deg = self.color_image_if.get_width_deg_current()
-                        self.color_image_height_deg = self.color_image_if.get_height_deg_current()
-                        #self.msg_if.pub_warn("Got image degs", data = [self.color_image_width_deg, self.color_image_height_deg], throttle_s = 5.0)
-                        self.update_fps(data_product)
-                        if cv2_img is not None:
-                            cur_width = copy.deepcopy(self.color_image_width_px)
-                            cur_height = copy.deepcopy(self.color_image_height_px)
-                            cv2_shape = cv2_img.shape
-                            self.color_image_width_px = cv2_shape[1] 
-                            self.color_image_height_px = cv2_shape[0] 
-                            if cur_width != self.color_image_width_px or cur_height != self.color_image_height_px:
-                                self.publish_status()
+                        
+                        if height > 10 and width > 10:
+                            if self.width_deg_px == -999 or self.height_deg_px == -999:
+                                self.width_deg_px = width
+                                self.height_deg_px = height
+                                if self.node_if is not None:
+                                    self.node_if.set_param(self.node_if_prefix + 'width_deg_px', self.width_deg_px)
+                                    self.node_if.set_param(self.node_if_prefix + 'height_deg_px', self.height_deg_px)
+                            self.cur_aspect_ratio = round(width / height, 2)
+                            self.set_aspect_ratio = self.width_deg_px / self.height_deg_px
+                            width_deg = round(self.width_deg  / self.set_aspect_ratio * self.cur_aspect_ratio,0)
+                            height_deg = self.height_deg
+                            cv2_img = self.color_image_if.publish_cv2_img(cv2_img, encoding = encoding,
+                                                            timestamp = timestamp,
+                                                            width_deg = width_deg,
+                                                            height_deg = height_deg
+                                                            )
+                            
+                            self.color_image_width_deg = self.color_image_if.get_width_deg_current()
+                            self.color_image_height_deg = self.color_image_if.get_height_deg_current()
+                            #self.msg_if.pub_warn("Got image degs", data = [self.color_image_width_deg, self.color_image_height_deg], throttle_s = 5.0)
+                            self.update_fps(data_product)
+                            if cv2_img is not None:
+                                cur_width = copy.deepcopy(self.color_image_width_px)
+                                cur_height = copy.deepcopy(self.color_image_height_px)
+                                cv2_shape = cv2_img.shape
+                                self.color_image_width_px = cv2_shape[1] 
+                                self.color_image_height_px = cv2_shape[0] 
+                                if cur_width != self.color_image_width_px or cur_height != self.color_image_height_px:
+                                    self.publish_status()
 
 
 
@@ -1384,35 +1413,45 @@ class IDXDeviceIF(DeviceIF):
                         pass
                     else:                       
                         # Get Image Info and Pub Status if Changed
+                        [height,width] = np_depth_map.shape[0:2]
+                        if height > 10 and width > 10:
+                            if self.width_deg_px == -999 or self.height_deg_px == -999:
+                                self.width_deg_px = width
+                                self.height_deg_px = height
+                                if self.node_if is not None:
+                                    self.node_if.set_param(self.node_if_prefix + 'width_deg_px', self.width_deg_px)
+                                    self.node_if.set_param(self.node_if_prefix + 'height_deg_px', self.height_deg_px)
+                            self.cur_aspect_ratio = round(width / height, 2)
+                            self.set_aspect_ratio = self.width_deg_px / self.height_deg_px
+                            width_deg = round(self.width_deg  / self.set_aspect_ratio * self.cur_aspect_ratio,0)
+                            height_deg = self.height_deg
+                            #Publish Ros Image
+                            #self.msg_if.pub_debug("Got Min Max Ranges: " + str([self.min_range_m,self.max_range_m]))
+                            range_m = self.max_range_m - self.min_range_m
+                            min_range_m = self.min_range_m + self.start_range_ratio * range_m
+                            max_range_m = self.max_range_m - (1-self.stop_range_ratio) * range_m
+                            #self.msg_if.pub_debug("Using Min Max Ranges: " + str([self.min_range_m,self.max_range_m]))
+                            np_depth_map = self.depthmap_if.publish_np_depth_map(np_depth_map,
+                                                    encoding = encoding,
+                                                    width_deg = width_deg,
+                                                    height_deg = height_deg,
+                                                    min_range_m = min_range_m,
+                                                    max_range_m = max_range_m,
+                                                    timestamp = timestamp
+                                                    )
 
+                            self.depth_map_width_deg = self.depthmap_if.get_width_deg_current()
+                            self.depth_map_height_deg = self.depthmap_if.get_height_deg_current()
+                            self.update_fps(data_product)
 
-                        #Publish Ros Image
-                        #self.msg_if.pub_debug("Got Min Max Ranges: " + str([self.min_range_m,self.max_range_m]))
-                        range_m = self.max_range_m - self.min_range_m
-                        min_range_m = self.min_range_m + self.start_range_ratio * range_m
-                        max_range_m = self.max_range_m - (1-self.stop_range_ratio) * range_m
-                        #self.msg_if.pub_debug("Using Min Max Ranges: " + str([self.min_range_m,self.max_range_m]))
-                        np_depth_map = self.depthmap_if.publish_np_depth_map(np_depth_map,
-                                                encoding = encoding,
-                                                width_deg = self.width_deg,
-                                                height_deg = self.height_deg,
-                                                min_range_m = min_range_m,
-                                                max_range_m = max_range_m,
-                                                timestamp = timestamp
-                                                )
-
-                        self.depth_map_width_deg = self.depthmap_if.get_width_deg_current()
-                        self.depth_map_height_deg = self.depthmap_if.get_height_deg_current()
-                        self.update_fps(data_product)
-
-                        if np_depth_map is not None:
-                            cur_width = copy.deepcopy(self.depth_map_width_px)
-                            cur_height = copy.deepcopy(self.depth_map_height_px)
-                            cv2_shape = np_depth_map.shape
-                            self.depth_map_width_px = cv2_shape[1] 
-                            self.depth_map_height_px = cv2_shape[0] 
-                            if cur_width != self.depth_map_width_px or cur_height != self.depth_map_height_px:
-                                self.publish_status()
+                            if np_depth_map is not None:
+                                cur_width = copy.deepcopy(self.depth_map_width_px)
+                                cur_height = copy.deepcopy(self.depth_map_height_px)
+                                cv2_shape = np_depth_map.shape
+                                self.depth_map_width_px = cv2_shape[1] 
+                                self.depth_map_height_px = cv2_shape[0] 
+                                if cur_width != self.depth_map_width_px or cur_height != self.depth_map_height_px:
+                                    self.publish_status()
 
 
                 elif acquiring is True:
@@ -1498,12 +1537,16 @@ class IDXDeviceIF(DeviceIF):
                         #self.msg_if.pub_debug("No Data Recieved: " + data_product, throttle_s = 5.0)
                         pass
                     else:
+
+
+                        width_deg = round(self.width_deg  / self.set_aspect_ratio * self.cur_aspect_ratio,0)
+                        height_deg = self.height_deg
                         range_m = self.max_range_m - self.min_range_m
                         min_range_m = self.min_range_m + self.start_range_ratio * range_m
                         max_range_m = self.max_range_m - (1-self.stop_range_ratio) * range_m
                         o3d_pc = self.pointcloud_if.publish_o3d_pc(o3d_pc,
-                                                width_deg = self.width_deg,
-                                                height_deg = self.height_deg,
+                                                width_deg = width_deg,
+                                                height_deg = height_deg,
                                                 min_range_m = min_range_m,
                                                 max_range_m = max_range_m,
                                                 timestamp = timestamp
