@@ -1522,36 +1522,36 @@ class SystemMgr():
 
     def systemStatesPubCb(self,timer):
         states_dict = dict()
-        msg = SystemStates()
-        namespaces = nepi_states.get_states_publisher_namespaces(self.topics_name_list, self.topics_types_list)
-        if namespaces is not None:
-            for namespace in namespaces:
-                topic = os.path.join(namespace,'system_states_query')
-                if topic not in self.service_dict.keys():
-                    service = nepi_sdk.connect_service(topic,SystemStatesQuery)
-                    if service is not None:
-                        self.service_dict[topic] = service
-                elif topic in self.service_dict.keys():
-                    service = self.service_dict[topic]
-                    req = SystemStatesQueryRequest()
-                    try:
-                        resp = nepi_sdk.call_service(service, req)
-                        state_names = resp.state_names
-                        states_msg_list = resp.states_msg_list
-                        for i, state_name in enumerate(state_names):
-                            state = states_msg_list[i].state
-                            if state_name not in states_dict.keys() or state == True:
-                                states_dict[state_name] = state
-                    except Exception as e:
-                        self.msg_if.pub_debug(":" + self.class_name + ": Failed to call service: " + str(e))
+        # msg = SystemStates()
+        # namespaces = nepi_states.get_states_publisher_namespaces(self.topics_name_list, self.topics_types_list)
+        # if namespaces is not None:
+        #     for namespace in namespaces:
+        #         topic = os.path.join(namespace,'system_states_query')
+        #         if topic not in self.service_dict.keys():
+        #             service = nepi_sdk.connect_service(topic,SystemStatesQuery)
+        #             if service is not None:
+        #                 self.service_dict[topic] = service
+        #         elif topic in self.service_dict.keys():
+        #             service = self.service_dict[topic]
+        #             req = SystemStatesQueryRequest()
+        #             try:
+        #                 resp = nepi_sdk.call_service(service, req)
+        #                 state_names = resp.state_names
+        #                 states_msg_list = resp.states_msg_list
+        #                 for i, state_name in enumerate(state_names):
+        #                     state = states_msg_list[i].state
+        #                     if state_name not in states_dict.keys() or state == True:
+        #                         states_dict[state_name] = state
+        #             except Exception as e:
+        #                 self.msg_if.pub_debug(":" + self.class_name + ": Failed to call service: " + str(e))
 
-            states_status_msg = None
-            try:
-                states_status_msg = nepi_states.create_states_msg(states_dict)
-            except Exception as e:
-                self.msg_if.pub_debug(":" + self.class_name + ": Failed to create status msg: " + str(e))
-            if self.node_if is not None and states_status_msg is not None:
-                self.node_if.publish_pub('states_pub', states_status_msg)
+        #     states_status_msg = None
+        #     try:
+        #         states_status_msg = nepi_states.create_states_msg(states_dict)
+        #     except Exception as e:
+        #         self.msg_if.pub_debug(":" + self.class_name + ": Failed to create status msg: " + str(e))
+        #     if self.node_if is not None and states_status_msg is not None:
+        #         self.node_if.publish_pub('states_pub', states_status_msg)
         #nepi_sdk.start_timer_process(self.states_pub_interval, self.systemStatesPubCb)
 
 

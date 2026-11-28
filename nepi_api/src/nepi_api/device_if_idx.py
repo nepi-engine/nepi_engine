@@ -751,9 +751,8 @@ class IDXDeviceIF(DeviceIF):
 
 
         status_msg.width_deg = int(math.ceil(self.width_deg))
-        status_msg.width_deg_px = self.width_deg_px
         status_msg.height_deg = int(math.ceil(self.height_deg))
-        status_msg.height_deg_px = self.height_deg_px
+        status_msg.aspect_ratio_deg = round(self.width_deg_px / self.height_deg_px,2)
 
         status_msg.color_image_width_deg = int(float(self.color_image_width_deg))
         status_msg.color_image_height_deg = int(float(self.color_image_height_deg))
@@ -1296,11 +1295,13 @@ class IDXDeviceIF(DeviceIF):
                         
                         
                         if height > 10 and width > 10:
-                            if self.width_deg_px == -999 or self.height_deg_px == -999:
+                            if self.width_deg_px == -999:
                                 self.width_deg_px = width
-                                self.height_deg_px = height
                                 if self.node_if is not None:
                                     self.node_if.set_param(self.node_if_prefix + 'width_deg_px', self.width_deg_px)
+                            if self.height_deg_px == -999:
+                                self.height_deg_px = height
+                                if self.node_if is not None:
                                     self.node_if.set_param(self.node_if_prefix + 'height_deg_px', self.height_deg_px)
                             self.cur_aspect_ratio = round(width / height, 2)
                             self.set_aspect_ratio = self.width_deg_px / self.height_deg_px

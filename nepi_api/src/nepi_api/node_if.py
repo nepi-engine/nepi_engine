@@ -2090,7 +2090,7 @@ class NodeConfigsIF:
             for key in BLANK_CONFIG_DICT.keys():
                 if key not in configs_dict.keys():
                     configs_dict[key] = BLANK_CONFIG_DICT[key]
-        self.msg_if.pub_debug("Adding Config Dict: " + str(configs_dict) )
+        #self.msg_if.pub_debug("Adding Config Dict: " + str(configs_dict) )
 
         if 'init_callback' in configs_dict.keys():  
             self.initCb.append(configs_dict['init_callback'])
@@ -2106,7 +2106,7 @@ class NodeConfigsIF:
 
     def init_config(self, do_updates = False):
         for i, callback in enumerate(self.initCb):
-            self.msg_if.pub_debug("Calling init callback: " + str(callback) )
+            #self.msg_if.pub_debug("Calling init callback: " + str(callback) )
             if (callback is not None):
                 try:
                     if not nepi_sdk.is_shutdown():
@@ -2120,7 +2120,7 @@ class NodeConfigsIF:
     def reset_config(self):
         self.msg_if.pub_debug("Resetting Configs: " + str(self.namespace))
         for i, callback in enumerate(self.resetCb):
-            self.msg_if.pub_debug("Calling reset callback: " + str(callback) )
+            #self.msg_if.pub_debug("Calling reset callback: " + str(callback) )
             if (callback is not None):
                 try:
                     if not nepi_sdk.is_shutdown():
@@ -2136,7 +2136,7 @@ class NodeConfigsIF:
     def factory_reset_config(self):
         self.msg_if.pub_debug("Factory Resetting Configs: " + str(self.namespace))
         for i, callback in enumerate(self.factoryResetCb):
-            self.msg_if.pub_debug("Calling factory reset callback: " + str(callback) )
+            #self.msg_if.pub_debug("Calling factory reset callback: " + str(callback) )
             if (callback is not None):
                 try:
                     if not nepi_sdk.is_shutdown():

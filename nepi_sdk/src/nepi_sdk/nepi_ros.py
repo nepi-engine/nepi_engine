@@ -775,10 +775,7 @@ class logger:
         if debug_enabled == True:
           debug_value = self.debug_value_dict.get(debug_level,1)
 
-        
-          if level == 'debug' and debug_value < 2: # Only show debug for Med or Higher
-            return
-          elif level == 'info' and debug_value != 4: # Only show Standard Debug Messages for ALL
+          if level == 'info' and debug_value != 4: # Only show Standard Debug Messages for ALL
             debug_value = 0
 
 
@@ -945,17 +942,14 @@ class logger:
 
 
           ### LOW #####################
-          if debug_value == 1:                  
-
-            #################
-            # Add Caller    
-            debug_dict['CALLER'] = str(msg_frames[-1])
+      
 
           ### MED and HIGH #####################
           if debug_value >= 2:
 
             ############ 
             # Stack Msg
+            debug_dict['CALLER'] = str(msg_frames[-1])
             if 'STACK' in debug_options:
               debug_dict['STACK'] = msg_stack
 
