@@ -2341,7 +2341,7 @@ class AiDetectorIF:
 
                     targets_msg_list.append(target_msg)
                 except Exception as e:
-                    self.msg_if.pub_warn("Failed to get all data from detect dict: " + str(e)) 
+                    self.msg_if.pub_warn("Failed to get all data from detect dict: " + str(e), throttle_s = 5) 
 
 
 
