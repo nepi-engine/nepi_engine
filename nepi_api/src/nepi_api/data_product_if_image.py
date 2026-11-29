@@ -277,7 +277,8 @@ class BaseImageIF(DataProductIF):
         get_source_status_callback = None,
         get_source_navpose_callback = None,
         pre_process_callback = None,
-        post_process_callback = None
+        post_process_callback = None,
+        stabilize_updated = None
     )
 
     BLANK_CROSSHAIR_DICT = dict(
@@ -2986,7 +2987,7 @@ class BaseImageIF(DataProductIF):
         #self.msg_if.pub_warn("Got Image size: " + str([height,width]) , throttle_s = 5)
 
         
-        if self.callback_dict['get_source_status_callback'] is not None and  source_status_dict is None:
+        if self.callback_dict.get('get_source_status_callback', None) is not None and  source_status_dict is None:
                 try:
                     source_status_dict = self.callback_dict['get_source_status_callback']()
                 except Exception as e:
@@ -3004,9 +3005,7 @@ class BaseImageIF(DataProductIF):
         if source_navpose_dict is None:
             source_navpose_dict = source_status_dict.get('navpose_msg', None)
             
-
-
-        if self.callback_dict['get_source_navpose_callback'] is not None and  source_navpose_dict is None:
+        if self.callback_dict.get('get_source_navpose_callback', None) is not None and  source_navpose_dict is None:
                 try:
                     source_navpose_dict = self.callback_dict['get_source_navpose_callback']()
                 except Exception as e:
@@ -3164,21 +3163,21 @@ class BaseImageIF(DataProductIF):
                                 y_deg = 0
                                 if self.live_adjust_dict['live_adjust_enabled'] == True:
                                     r_deg = self.live_adjust_dict['live_adjust_rotate_deg']
-                                    x_deg = self.live_adjust_dict['live_adjust_x_deg']
-                                    y_deg = self.live_adjust_dict['live_adjust_y_deg']
+                                    x_deg = -1 * self.live_adjust_dict['live_adjust_x_deg']
+                                    y_deg = -1 * self.live_adjust_dict['live_adjust_y_deg']
                                 if self.stabilize_enabled == True and self.caps_dict['has_stabilize']:
                                     r_deg = r_deg + self.stabilize_rotate_deg
                                 if r_deg != 0 or x_deg != 0 or y_deg != 0:
-                                    x_ratio_adj = x_ratio_adj + (width / 2) * ( x_deg / (self.width_deg / 2)) / width
-                                    y_ratio_adj = y_ratio_adj + (height / 2) * (y_deg / (self.height_deg / 2)) / height
+                                    # x_ratio_adj = x_ratio_adj + (width / 2) * ( x_deg / (self.width_deg / 2)) / width
+                                    # y_ratio_adj = y_ratio_adj + (height / 2) * (y_deg / (self.height_deg / 2)) / height
                                     deg_adj =  r_deg
                                     x_pixel_offset_adj =  (x_ratio_adj * width) - (width / 2) 
                                     y_pixel_offset_adj =  (y_ratio_adj * height) - (height / 2)
                                     [x_pixel_offset_adj,y_pixel_offset_adj] = nepi_utils.rotate_point(x_pixel_offset_adj,y_pixel_offset_adj,deg_adj)
                                     x_pixel_offset_adj = int(x_pixel_offset_adj)
                                     y_pixel_offset_adj = int(y_pixel_offset_adj)
-                                    x_ratio_adj = (x_pixel_offset_adj + (width / 2)) / width
-                                    y_ratio_adj= (y_pixel_offset_adj + (height / 2)) / height
+                                    x_ratio_adj = (x_pixel_offset_adj + (width / 2)) / width  + (width / 2) * ( x_deg / (self.width_deg / 2)) / width
+                                    y_ratio_adj= (y_pixel_offset_adj + (height / 2)) / height + (height / 2) * (y_deg / (self.height_deg / 2)) / height
                                     pixel_adj = [int(x_ratio_adj * width), int(y_ratio_adj * height)]
                                 [x_pixel,y_pixel] = pixel_adj   
 
@@ -3259,21 +3258,21 @@ class BaseImageIF(DataProductIF):
                                 y_deg = 0
                                 if self.live_adjust_dict['live_adjust_enabled'] == True:
                                     r_deg = self.live_adjust_dict['live_adjust_rotate_deg']
-                                    x_deg = self.live_adjust_dict['live_adjust_x_deg']
-                                    y_deg = self.live_adjust_dict['live_adjust_y_deg']
+                                    x_deg = -1 * self.live_adjust_dict['live_adjust_x_deg']
+                                    y_deg = -1 * self.live_adjust_dict['live_adjust_y_deg']
                                 if self.stabilize_enabled == True and self.caps_dict['has_stabilize']:
                                     r_deg = r_deg + self.stabilize_rotate_deg
                                 if r_deg != 0 or x_deg != 0 or y_deg != 0:
-                                    x_ratio_adj = x_ratio_adj + (width / 2) * ( x_deg / (self.width_deg / 2)) / width
-                                    y_ratio_adj = y_ratio_adj + (height / 2) * (y_deg / (self.height_deg / 2)) / height
+                                    # x_ratio_adj = x_ratio_adj + (width / 2) * ( x_deg / (self.width_deg / 2)) / width
+                                    # y_ratio_adj = y_ratio_adj + (height / 2) * (y_deg / (self.height_deg / 2)) / height
                                     deg_adj =  r_deg
                                     x_pixel_offset_adj =  (x_ratio_adj * width) - (width / 2) 
                                     y_pixel_offset_adj =  (y_ratio_adj * height) - (height / 2)
                                     [x_pixel_offset_adj,y_pixel_offset_adj] = nepi_utils.rotate_point(x_pixel_offset_adj,y_pixel_offset_adj,deg_adj)
                                     x_pixel_offset_adj = int(x_pixel_offset_adj)
                                     y_pixel_offset_adj = int(y_pixel_offset_adj)
-                                    x_ratio_adj = (x_pixel_offset_adj + (width / 2)) / width
-                                    y_ratio_adj= (y_pixel_offset_adj + (height / 2)) / height
+                                    x_ratio_adj = (x_pixel_offset_adj + (width / 2)) / width  + (width / 2) * ( x_deg / (self.width_deg / 2)) / width
+                                    y_ratio_adj= (y_pixel_offset_adj + (height / 2)) / height + (height / 2) * (y_deg / (self.height_deg / 2)) / height
                                     pixel_adj = [int(x_ratio_adj * width), int(y_ratio_adj * height)]
                                 [x_pixel,y_pixel] = pixel_adj   
 
@@ -5798,6 +5797,11 @@ class BaseImageIF(DataProductIF):
     def _setStabilizeEnableCb(self,msg):
         has_stabilize = self.caps_dict.get('has_stabilize',False)
         enabled = msg.data and has_stabilize
+        if self.callback_dict['stabilize_updated'] is not None:
+            try:
+                self.callback_dict['stabilize_updated'](enabled)
+            except:
+                pass
         self.set_stabilize_enable(enabled)
 
 ##################################################

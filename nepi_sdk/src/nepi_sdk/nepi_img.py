@@ -937,6 +937,78 @@ def denoise_filter(cv2_img, filter_type='gaussian', kernel_size=5):
     return denoised_cv2_img
 
 
+def filter_image_denoise(cv2_img, sensitivity = 0.5 ):
+    cv2_shape = cv2_img.shape
+    img_width = cv2_shape[1] 
+    img_height = cv2_shape[0] 
+    kernel_float = int( (10 + min(img_width,img_height) * 0.01) * (sensitivity))
+    kernel_size = nepi_utils.get_closest_odd_integer(kernel_float)
+    if kernel_size < 1:
+        kernel_size = 1
+    #logger.log_warn("Applying Denoise Filter with K size of " + str(kernel_size))
+    cv2_img_filtered = denoise_filter(cv2_img, filter_type='gaussian', kernel_size=kernel_size)
+    return cv2_img_filtered
+
+
+
+
+def find_brightest_pixels_per_row(cv2_img):
+
+    # Convert the image to grayscale for single-channel intensity analysis
+    # This simplifies finding "brightness"
+    if is_gray(cv2_img) == True:
+        cv2_img_gray = cv2_img
+    else:
+        cv2_img_gray = cv2.cvtColor(cv2_img, cv2.COLOR_BGR2GRAY)
+
+    # Find the x-coordinate (column index) of the maximum intensity in each row
+    # np.argmax with axis=1 returns the index of the max value in each row
+    x_coords = np.argmax(cv2_img_gray, axis=1)
+
+    # Get the total number of rows (height) of the image
+    height = cv2_img_gray.shape[0]
+
+    # Generate the corresponding y-coordinates (row indices)
+    y_coords = np.arange(height)
+
+    # Combine x and y coordinates into a list of (x, y) tuples
+    # The format in OpenCV generally uses (x, y) coordinates for location, 
+    # where x is the column and y is the row
+    brightest_pixel_positions = list(zip(x_coords, y_coords))
+
+    return brightest_pixel_positions
+
+def find_brightest_pixels_per_column(cv2_img):
+
+    # Convert the image to grayscale for single-channel intensity analysis
+    # This simplifies finding "brightness"
+
+    if is_gray(cv2_img) == True:
+        cv2_img_gray = cv2_img
+    else:
+        cv2_img_gray = cv2.cvtColor(cv2_img, cv2.COLOR_BGR2GRAY)
+
+    # Find the y-coordinate (row index) of the maximum intensity in each row
+    # np.argmax with axis=1 returns the index of the max value in each row
+    y_coords = np.argmax(cv2_img_gray, axis=0)
+
+    # Get the total number of rows (height) of the image
+    width = cv2_img_gray.shape[1]
+
+    # Generate the corresponding x-coordinates (columns indices)
+    x_coords = np.arange(width)
+
+
+    # Combine x and y coordinates into a list of (x, y) tuples
+    # The format in OpenCV generally uses (x, y) coordinates for location, 
+    # where x is the column and y is the row
+    brightest_pixel_positions = list(zip(x_coords, y_coords))
+
+    return brightest_pixel_positions
+
+
+
+
 ###########################################
 ### Image overlay functions
 

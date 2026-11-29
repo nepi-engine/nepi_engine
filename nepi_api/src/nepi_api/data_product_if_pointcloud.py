@@ -198,6 +198,8 @@ class PointcloudIF(DataProductIF):
     width_deg = 100
     height_deg = 70
 
+    source_status_dict = None
+    source_navpose_dict = None
 
     def __init__(self, 
                 name = 'pointcloud',
@@ -851,7 +853,12 @@ class PointcloudIF(DataProductIF):
                         process_data = True,
                         pub_twice = False,
                         frame_id = 'sensor',
-                        add_pubs = []):
+                        add_pubs = [],
+                        source_status_dict = None,
+                        source_navpose_dict = None,
+                        pre_process_callback = None,
+                        post_process_callback = None
+                        ):
         """Publish an Open3D pointcloud as a ROS PointCloud2 message.
 
         Also forwards the pointcloud to the PointcloudImageIF for image generatio
@@ -894,10 +901,44 @@ class PointcloudIF(DataProductIF):
                 self.msg_if.pub_debug("Can't publish None image" )
                 return False
 
+
+            if self.callback_dict.get('get_source_status_callback', None) is not None and  source_status_dict is None:
+                    try:
+                        source_status_dict = self.callback_dict['get_source_status_callback']()
+                    except Exception as e:
+                        self.msg_if.pub_debug("Failed to get_source_status_callback: " + str(e) , throttle_s = 5)
+            if source_status_dict is None:
+                source_status_dict = dict()
+            self.source_status_dict = source_status_dict
+            width_deg = source_status_dict.get('width_deg', width_deg)
+            height_deg = source_status_dict.get('height_deg', height_deg)
+            if width_deg is not None and height_deg is not None:
+                self.set_width_deg(width_deg)
+                self.set_height_deg(height_deg)
+            #self.msg_if.pub_warn("Got Updated width deg", data = [self.width_org,self.width_proc,self.width_deg], throttle_s = 5.0)
+            self.source_navpose_topic = source_status_dict.get('navpose_topic', None)
+            if source_navpose_dict is None:
+                source_navpose_dict = source_status_dict.get('navpose_msg', None)
+                
+            if self.callback_dict.get('get_source_navpose_callback', None) is not None and  source_navpose_dict is None:
+                    try:
+                        source_navpose_dict = self.callback_dict['get_source_navpose_callback']()
+                    except Exception as e:
+                        self.msg_if.pub_debug("Failed to get_source_navpose_callback: " + str(e) , throttle_s = 5)
+            if source_navpose_dict is not None:
+                self.source_navpose_dict = source_navpose_dict
+                navpose_dict = source_navpose_dict
+            else:
+                navpose_dict = self.get_navpose_dict()
+
+
+
+            #self.msg_if.pub_debug("Got timestamp: " + str(timestamp) )
             if timestamp == None:
-                timestamp = nepi_utils.get_time()
+                timestamp = source_status_dict.get('timestamp',nepi_utils.get_time())
             else:
                 timestamp = nepi_sdk.sec_from_timestamp(timestamp)
+            #self.msg_if.pub_debug("Using timestamp: " + str(timestamp) )
 
             self.status_msg.has_rgb = o3d_pc.has_colors()
             self.status_msg.has_intensity = False # Need to add

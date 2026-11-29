@@ -592,35 +592,7 @@ def update_navpose_dict_from_dict(npdata_dict_org,npdata_dict_new):
             npdata_dict_org['pan_deg_per_sec'] = npdata_dict_new['pan_deg_per_sec']
             npdata_dict_org['tilt_deg_per_sec'] = npdata_dict_new['tilt_deg_per_sec']
 
-
-            npdata_dict_org['pan_tilt_latitude'] = npdata_dict_new['pan_tilt_latitude']
-            npdata_dict_org['pan_tilt_longitude'] = npdata_dict_new['pan_tilt_longitude']
-            npdata_dict_org['pan_tilt_location_m_per_sec'] = npdata_dict_new['pan_tilt_location_m_per_sec']
-
-            npdata_dict_org['pan_tilt_heading_deg'] = npdata_dict_new['pan_tilt_heading_deg']
-            npdata_dict_org['pan_tilt_heading_deg_per_sec'] = npdata_dict_new['pan_tilt_heading_deg_per_sec']
-            npdata_dict_org['pan_tilt_heading_m_per_sec'] = npdata_dict_new['pan_tilt_heading_m_per_sec']
-
-            npdata_dict_org['pan_tilt_roll_deg'] = npdata_dict_new['pan_tilt_roll_deg']
-            npdata_dict_org['pan_tilt_pitch_deg'] = npdata_dict_new['pan_tilt_pitch_deg']
-            npdata_dict_org['pan_tilt_yaw_deg'] = npdata_dict_new['pan_tilt_yaw_deg']
-            npdata_dict_org['pan_tilt_roll_deg_per_sec'] = npdata_dict_new['pan_tilt_roll_deg_per_sec']
-            npdata_dict_org['pan_tilt_pitch_deg_per_sec'] = npdata_dict_new['pan_tilt_pitch_deg_per_sec']
-            npdata_dict_org['pan_tilt_yaw_deg_per_sec'] = npdata_dict_new['pan_tilt_yaw_deg_per_sec']
-
-            npdata_dict_org['pan_tilt_x_m'] = npdata_dict_new['pan_tilt_x_m']
-            npdata_dict_org['pan_tilt_y_m'] = npdata_dict_new['pan_tilt_y_m']
-            npdata_dict_org['pan_tilt_z_m'] = npdata_dict_new['pan_tilt_z_m']
-
-            npdata_dict_org['pan_tilt_x_m_per_sec'] = npdata_dict_new['pan_tilt_x_m_per_sec']
-            npdata_dict_org['pan_tilt_y_m_per_sec'] = npdata_dict_new['pan_tilt_y_m_per_sec']
-            npdata_dict_org['pan_tilt_z_m_per_sec'] = npdata_dict_new['pan_tilt_z_m_per_sec']
-
-            npdata_dict_org['pan_tilt_altitude_m'] = npdata_dict_new['pan_tilt_altitude_m']
-            npdata_dict_org['pan_tilt_altitude_m_per_sec'] = npdata_dict_new['pan_tilt_altitude_m_per_sec']
-
-            npdata_dict_org['pan_tilt_depth_m'] = npdata_dict_new['pan_tilt_depth_m']
-            npdata_dict_org['pan_tilt_depth_m_per_sec'] = npdata_dict_new['pan_tilt_depth_m_per_sec']
+            npdata_dict_org = transform_pt_navpose_dict(npdata_dict_org)
         np_dict = npdata_dict_org
       except:
         pass
@@ -1021,10 +993,9 @@ def update_navpose_dict_from_msg(name, navpose_dict, msg, transform_dict = None)
 
 
     #logger.log_warn("Transforming NavPose Dict", data = [name,update_dict,transform_dict], throttle_s = 5.0)
-    update_dict = transform_navpose_dict(update_dict,transform_dict)
-
+    tnp_dict = transform_navpose_dict(update_dict,transform_dict)
     #logger.log_warn("Updating NavPose Dict", data = [name,update_dict,transform_dict], throttle_s = 5.0)
-    navpose_dict = update_navpose_dict_from_dict(navpose_dict,update_dict)
+    navpose_dict = update_navpose_dict_from_dict(navpose_dict,tnp_dict)
 
       
     #logger.log_warn("Updated NavPose Dict", data = [name,update_dict], throttle_s = 5.0)
@@ -1215,272 +1186,313 @@ def transform_object_pose(current_pose, rpy_rotation, units='deg'):
 
 
 
-def transform_navpose_dict(npdata_dict, transform_dict, do_checks = True):
-  # logger.log_warn("Transforming NavPose Dict", data = [npdata_dict,transform_dict], throttle_s = 5.0)
-  #logger.log_warn("passing transform_dict: " + str(npdata_dict), throttle_s = 5.0)
-
+def transform_navpose_dict(navpose_dict, transform_dict, do_checks = True):
+  # logger.log_warn("Transforming NavPose Dict", data = [navpose_dict,transform_dict], throttle_s = 5.0)
+  #logger.log_warn("passing transform_dict: " + str(navpose_dict), throttle_s = 5.0)
   success = True
-  navpose_dict = copy.deepcopy(BLANK_NAVPOSE_DICT)
-  if npdata_dict is None:
-    npdata_dict = dict()
+  tnp_dict = copy.deepcopy(BLANK_NAVPOSE_DICT)
+  if navpose_dict is None:
+    navpose_dict = dict()
 
-  for key in navpose_dict.keys():
-    if key in npdata_dict.keys():
+  for key in tnp_dict.keys():
+    if key in navpose_dict.keys():
       try:
-        if int(float(npdata_dict[key])) == -999:
-          npdata_dict[key] = 0
+        if int(float(navpose_dict[key])) == -999:
+          navpose_dict[key] = 0
       except:
         pass
     else: 
-      npdata_dict[key] = navpose_dict[key]
-    navpose_dict[key] = npdata_dict[key]
+      navpose_dict[key] = tnp_dict[key]
+    tnp_dict[key] = navpose_dict[key]
 
-  #logger.log_warn("Transforming NavPose", data = navpose_dict , throttle_s = 10)
+  #logger.log_warn("Transforming NavPose", data = tnp_dict , throttle_s = 10)
   if transform_dict is not None:
-      [x,y,z] = [transform_dict['x_m'] + transform_dict.get('x_m_offset',0),
-                  transform_dict['y_m'] + transform_dict.get('y_m_offset',0),
-                  transform_dict['z_m'] + transform_dict.get('z_m_offset',0)
-                ]
-      [ar,ap,ay] = [transform_dict['roll_deg'] + transform_dict.get('roll_deg_offset',0),
-                    transform_dict['pitch_deg'] + transform_dict.get('pitch_deg_offset',0),
-                    transform_dict['yaw_deg'] + transform_dict.get('yaw_deg_offset',0)
-                    ]
-
-      h = transform_dict['heading_deg'] + transform_dict.get('heading_deg_offset',0)
+      tx = transform_dict['x_m'] + transform_dict.get('x_m_offset',0)
+      ty = transform_dict['y_m'] + transform_dict.get('y_m_offset',0)
+      tz = transform_dict['z_m'] + transform_dict.get('z_m_offset',0)
+      tr = transform_dict['roll_deg'] + transform_dict.get('roll_deg_offset',0)
+      tp = transform_dict['pitch_deg'] + transform_dict.get('pitch_deg_offset',0)
+      tyw = transform_dict['yaw_deg'] + transform_dict.get('yaw_deg_offset',0)
+      th = transform_dict['heading_deg'] + transform_dict.get('heading_deg_offset',0)
+      th = transform_dict['heading_deg'] + transform_dict.get('heading_deg_offset',0)
 
       try:
 
-        if npdata_dict['has_location'] == True:
-          navpose_dict['has_location'] = True
-          navpose_dict['time_location'] = npdata_dict['time_location']
+        if navpose_dict['has_location'] == True:
+          tnp_dict['has_location'] = True
+          tnp_dict['time_location'] = navpose_dict['time_location']
           cur_geo = GeoPoint()
-          cur_geo.latitude = npdata_dict['latitude']
-          cur_geo.longitude = npdata_dict['longitude']
-          tr_geo = get_geopoint_at_enu_point(cur_geo,[x,y,z])
-          navpose_dict['latitude'] = tr_geo.latitude
-          navpose_dict['longitude'] = tr_geo.longitude
-          navpose_dict['location_m_per_sec'] = npdata_dict['location_m_per_sec']
+          cur_geo.latitude = navpose_dict['latitude']
+          cur_geo.longitude = navpose_dict['longitude']
+          tr_geo = get_geopoint_at_enu_point(cur_geo,[tx,ty,tz])
+          tnp_dict['latitude'] = tr_geo.latitude
+          tnp_dict['longitude'] = tr_geo.longitude
+          tnp_dict['location_m_per_sec'] = navpose_dict['location_m_per_sec']
 
 
-        if npdata_dict['has_heading'] == True or do_checks == False: #or transform_dict['yaw_deg'] != 0:
-          npdata_dict['has_heading'] = True
-          invert = -1 if transform_dict['yaw_invert'] else 1
-          npdata_dict['heading_deg'] = clean_angle(npdata_dict['heading_deg'] * invert  + ay)
-          npdata_dict['heading_deg_per_sec'] = npdata_dict['heading_deg_per_sec'] * invert
+        # if navpose_dict['has_heading'] == True: #or transform_dict['yaw_deg'] != 0:
+        #   navpose_dict['has_heading'] = True
+        #   invert = -1 if transform_dict['yaw_invert'] else 1
+        #   navpose_dict['heading_deg'] = clean_angle(navpose_dict['heading_deg'] * invert  + ay)
+        #   navpose_dict['heading_deg_per_sec'] = navpose_dict['heading_deg_per_sec'] * invert
 
-        if npdata_dict['has_heading'] == True or do_checks == False: #or transform_dict['heading_deg'] != 0:
-          navpose_dict['has_heading'] = True
-          navpose_dict['time_heading'] = npdata_dict['time_heading']
+        if navpose_dict['has_heading'] == True or do_checks == False: #or transform_dict['heading_deg'] != 0:
+          tnp_dict['has_heading'] = True
+          tnp_dict['time_heading'] = navpose_dict['time_heading']
           invert = -1 if transform_dict['heading_invert'] else 1
-          navpose_dict['heading_deg'] = clean_angle(npdata_dict['heading_deg'] * invert  + h)
-          navpose_dict['heading_deg_per_sec'] = npdata_dict['heading_deg_per_sec'] * invert
-          navpose_dict['heading_m_per_sec'] = npdata_dict['heading_m_per_sec']
+          tnp_dict['heading_deg'] = clean_angle(navpose_dict['heading_deg'] * invert  + th)
+          tnp_dict['heading_deg_per_sec'] = navpose_dict['heading_deg_per_sec'] * invert
+          tnp_dict['heading_m_per_sec'] = navpose_dict['heading_m_per_sec']
 
 
 
-        if npdata_dict['has_orientation'] == True  or do_checks == False: #or transform_dict['roll_deg'] != 0 or transform_dict['pitch_deg'] != 0 or transform_dict['yaw_deg'] != 0:
-          navpose_dict['has_orientation'] = True
-          navpose_dict['time_orientation'] = npdata_dict['time_orientation']
+        if navpose_dict['has_orientation'] == True  or do_checks == False: #or transform_dict['roll_deg'] != 0 or transform_dict['pitch_deg'] != 0 or transform_dict['yaw_deg'] != 0:
+          tnp_dict['has_orientation'] = True
+          tnp_dict['time_orientation'] = navpose_dict['time_orientation']
 
-          invert = -1 if transform_dict['roll_invert'] else 1
-          npr = npdata_dict['roll_deg'] * invert
-          invert = -1 if transform_dict['pitch_invert'] else 1
-          npp = npdata_dict['pitch_deg'] * invert
-          invert = -1 if transform_dict['yaw_invert'] else 1
-          npy = npdata_dict['yaw_deg'] * invert
+          ##########################
+          roll_deg = navpose_dict['roll_deg']
+          if roll_deg == -999:
+            roll_deg = 0
+          pitch_deg = navpose_dict['pitch_deg']
+          if pitch_deg == -999:
+            pitch_deg = 0
+          yaw_deg = navpose_dict['yaw_deg']
+          if yaw_deg == -999:
+            yaw_deg = 0
 
-          [npr,npp,npy]  = rotate_enu_angles([npr,npp,npy],ay,'z')
-          npy += ay
-          #[npr,npp,npy]  = rotate_enu_angles([npr,npp,npy],ap,'y')
-          npp += ap
-          #[npr,npp,npy]  = rotate_enu_angles([npr,npp,npy],ar,'x')
-          npr += ar
-          [ navpose_dict['roll_deg'], navpose_dict['pitch_deg'], navpose_dict['yaw_deg'] ]=  [clean_angle(npr),clean_angle(npp),clean_angle(npy)]
-
-          invert = -1 if transform_dict['roll_invert'] else 1
-          npr = npdata_dict['roll_deg_per_sec'] * invert
-          invert = -1 if transform_dict['pitch_invert'] else 1
-          npp = npdata_dict['pitch_deg_per_sec'] * invert
-          invert = -1 if transform_dict['yaw_invert'] else 1
-          npy = npdata_dict['yaw_deg_per_sec'] * invert
-
-          [npr,npp,npy]  = rotate_enu_angles([npr,npp,npy],ay,'z')
-          npy += ay
-          #[npr,npp,npy]  = rotate_enu_angles([npr,npp,npy],ap,'y')
-          npp += ap
-          #[npr,npp,npy]  = rotate_enu_angles([npr,npp,npy],ar,'x')
-          npr += ar
-          [ navpose_dict['roll_deg_per_sec'], navpose_dict['pitch_deg_per_sec'], navpose_dict['yaw_deg_per_sec'] ]=  [npr - ar,npp - ap,npy - ay]
-
-          # # Angular rate transform not yet implemented; zero out until derived
-          # [ navpose_dict['roll_deg_per_sec'], navpose_dict['pitch_deg_per_sec'], navpose_dict['yaw_deg_per_sec'] ]=  [0,0,0]
+          # [ar,ap,ay]  = [roll_deg, -1 * pitch_deg, 0 ]
+          [ar,ap,ay]  = rotate_enu_angles([roll_deg, -1 * pitch_deg, 0],-1 * tyw,'z')
+          #logger.log_warn("Got z rotate ar,ap,ay", data = [ar,ap,ay], throttle_s = 5.0)
 
 
-        if npdata_dict['has_position'] == True  or do_checks == False: #or transform_dict['x_m'] != 0 or transform_dict['y_m'] != 0 or transform_dict['z_m'] != 0:
-          navpose_dict['has_position'] = True
-          navpose_dict['time_position'] = npdata_dict['time_position']
+          tnp_dict['roll_deg'] = clean_angle(ar + tr)
+          tnp_dict['pitch_deg'] = clean_angle(-1 * ap + tp)
+          tnp_dict['yaw_deg'] = clean_angle(yaw_deg + tyw)
+
+
+          ##########################
+          roll_deg_per_sec = navpose_dict['roll_deg_per_sec']
+          if roll_deg_per_sec == -999:
+            roll_deg_per_sec = 0
+          pitch_deg_per_sec = navpose_dict['pitch_deg_per_sec']
+          if pitch_deg_per_sec == -999:
+            pitch_deg_per_sec = 0
+          yaw_deg_per_sec = navpose_dict['yaw_deg_per_sec']
+          if yaw_deg_per_sec == -999:
+            yaw_deg_per_sec = 0
+
+          [ar,ap,ay]  = rotate_enu_angles([roll_deg_per_sec, -1 * pitch_deg_per_sec, 0 ],-1 * tyw,'z')
+          #logger.log_warn("Got z dps rotate ar,ap,ay", data = [ar,ap,ay], throttle_s = 5.0)
+
+
+          tnp_dict['roll_deg_per_sec'] = clean_angle( ar)
+          tnp_dict['pitch_deg_per_sec'] = clean_angle(-1 * ap)
+          tnp_dict['yaw_deg_per_sec'] = clean_angle(yaw_deg_per_sec)
+
+
+        if navpose_dict['has_position'] == True  or do_checks == False: #or transform_dict['x_m'] != 0 or transform_dict['y_m'] != 0 or transform_dict['z_m'] != 0:
+          tnp_dict['has_position'] = True
+          tnp_dict['time_position'] = navpose_dict['time_position']
 
           invert = -1 if transform_dict['x_invert'] else 1
-          npx = npdata_dict['x_m'] * invert + x
+          npx = navpose_dict['x_m'] * invert + tx
           invert = -1 if transform_dict['y_invert'] else 1
-          npy = npdata_dict['y_m'] * invert + y
+          npy = navpose_dict['y_m'] * invert + ty
           invert = -1 if transform_dict['z_invert'] else 1
-          npz = npdata_dict['z_m'] * invert + z
+          npz = navpose_dict['z_m'] * invert + tz
           # [npx,npy,npz]  = rotate_enu_point([npx,npy,npz],ar,'x')
           # [npx,npy,npz]  = rotate_enu_point([npx,npy,npz],ap,'y')
           # [npx,npy,npz]  = rotate_enu_point([npx,npy,npz],ay,'z')
-          [ navpose_dict['x_m'], navpose_dict['y_m'], navpose_dict['z_m'] ]=  [npx,npy,npz]
+          [ tnp_dict['x_m'], tnp_dict['y_m'], tnp_dict['z_m'] ]=  [npx,npy,npz]
 
           invert = -1 if transform_dict['x_invert'] else 1
-          npx = npdata_dict['x_m_per_sec'] * invert 
+          npx = navpose_dict['x_m_per_sec'] * invert 
           invert = -1 if transform_dict['y_invert'] else 1
-          npy = npdata_dict['y_m_per_sec'] * invert 
+          npy = navpose_dict['y_m_per_sec'] * invert 
           invert = -1 if transform_dict['z_invert'] else 1
-          npz = npdata_dict['z_m_per_sec'] * invert 
+          npz = navpose_dict['z_m_per_sec'] * invert 
           # [npx,npy,npz]  = rotate_enu_point([npx,npy,npz],ar,'x')
           # [npx,npy,npz]  = rotate_enu_point([npx,npy,npz],ap,'y')
           # [npx,npy,npz]  = rotate_enu_point([npx,npy,npz],ay,'z')
-          [ navpose_dict['x_m_per_sec'], navpose_dict['y_m_per_sec'], navpose_dict['z_m_per_sec'] ]=  [npx,npy,npz]
+          [ tnp_dict['x_m_per_sec'], tnp_dict['y_m_per_sec'], tnp_dict['z_m_per_sec'] ]=  [npx,npy,npz]
 
 
 
-        if npdata_dict['has_altitude'] == True or do_checks == False:
-          navpose_dict['has_altitude'] = True
-          navpose_dict['time_altitude'] = npdata_dict['time_altitude']
+        if navpose_dict['has_altitude'] == True or do_checks == False:
+          tnp_dict['has_altitude'] = True
+          tnp_dict['time_altitude'] = navpose_dict['time_altitude']
 
           # Transform dicts have no 'altitude_m' key;
           # altitude_m is set from the rotated point below.
           npx = 0
           invert = -1 if transform_dict['y_invert'] else 1
-          npy = npdata_dict['altitude_m'] * invert + y
+          npy = navpose_dict['altitude_m'] * invert + ty
           npz = 0
           [npx,npy,npz]  = rotate_enu_point([npx,npy,npz],ar,'x')
           [npx,npy,npz]  = rotate_enu_point([npx,npy,npz],ap,'y')
           [npx,npy,npz]  = rotate_enu_point([npx,npy,npz],ay,'z')
-          navpose_dict['altitude_m'] = npy
+          tnp_dict['altitude_m'] = npy
 
 
           npx = 0
           invert = -1 if transform_dict['y_invert'] else 1
-          npy = npdata_dict['altitude_m_per_sec'] * invert
+          npy = navpose_dict['altitude_m_per_sec'] * invert
           npz = 0
           [npx,npy,npz]  = rotate_enu_point([npx,npy,npz],ar,'x')
           [npx,npy,npz]  = rotate_enu_point([npx,npy,npz],ap,'y')
           [npx,npy,npz]  = rotate_enu_point([npx,npy,npz],ay,'z')
-          navpose_dict['altitude_m_per_sec'] = npy
+          tnp_dict['altitude_m_per_sec'] = npy
 
 
-        if npdata_dict['has_depth'] == True or do_checks == False:
-          navpose_dict['has_depth'] = True
-          navpose_dict['time_depth'] = npdata_dict['time_depth']
+        if navpose_dict['has_depth'] == True or do_checks == False:
+          tnp_dict['has_depth'] = True
+          tnp_dict['time_depth'] = navpose_dict['time_depth']
 
           npx = 0
           invert = -1 if transform_dict['y_invert'] else 1
-          npy = npdata_dict['depth_m'] * invert + y
+          npy = navpose_dict['depth_m'] * invert + ty
           npz = 0
           [npx,npy,npz]  = rotate_enu_point([npx,npy,npz],ar,'x')
           [npx,npy,npz]  = rotate_enu_point([npx,npy,npz],ap,'y')
           [npx,npy,npz]  = rotate_enu_point([npx,npy,npz],ay,'z')
-          navpose_dict['depth_m'] = npy
+          tnp_dict['depth_m'] = npy
 
           npx = 0
           invert = -1 if transform_dict['y_invert'] else 1
-          npy = npdata_dict['depth_m_per_sec'] * invert
+          npy = navpose_dict['depth_m_per_sec'] * invert
           npz = 0
           [npx,npy,npz]  = rotate_enu_point([npx,npy,npz],ar,'x')
           [npx,npy,npz]  = rotate_enu_point([npx,npy,npz],ap,'y')
           [npx,npy,npz]  = rotate_enu_point([npx,npy,npz],ay,'z')
-          navpose_dict['depth_m_per_sec'] = npy
+          tnp_dict['depth_m_per_sec'] = npy
 
-          navpose_dict['transform'] = transform_dict           
+          tnp_dict['transform'] = transform_dict           
       except Exception as e:
         success = False
         logger.log_warn("Failed to transfrom NavPose dict: " + str(e), throttle_s = 5.0)
 
-  #logger.log_warn("Transformed NavPose", data = navpose_dict , throttle_s = 10)
-  return navpose_dict
+  #logger.log_warn("Transformed NavPose", data = tnp_dict , throttle_s = 10)
+  return tnp_dict
 
 
 
-def transform_pt_navpose_dict(navpose_dict, transform_dict, pt_transoform_dict = None):
+def transform_pt_navpose_dict(navpose_dict, transform_dict = None, pt_transform_dict = None):
   #logger.log_warn("Transforming PT NavPose", data = [navpose_dict] , throttle_s = 10)
-  if navpose_dict['has_pan_tilt'] == True and transform_dict is not None:
-      if transform_dict is None:
-        transform_dict = copy.deepcopy(BLANK_TRANSFORM_DICT)
-      source_transform = navpose_dict.get('transform',copy.deepcopy(BLANK_TRANSFORM_DICT))
-      
+  # logger.log_warn("Starting with yaw and pt yaw", data = [navpose_dict['yaw_deg'], navpose_dict['pan_tilt_yaw_deg']], throttle_s = 10)
+  base_navpose_dict = copy.deepcopy(navpose_dict)
+  navpose_dict = copy.deepcopy(navpose_dict)
+  if transform_dict is not None:
+    base_navpose_dict = transform_navpose_dict(base_navpose_dict,transform_dict, do_checks = False)
+  if navpose_dict['has_pan_tilt'] == True:
+      if pt_transform_dict is None:
+        pt_transform_dict = copy.deepcopy(BLANK_TRANSFORM_DICT)
+      transform_dict = base_navpose_dict.get('transform',copy.deepcopy(BLANK_TRANSFORM_DICT))
+      navpose_dict['transform'] = transform_dict
       try:
-        #logger.log_warn("Transforming PT NavPose", data = [navpose_dict, transform_dict], throttle_s = 10)
-        invert = -1 if transform_dict['yaw_invert'] else 1
-        navpose_dict['pan_deg'] = navpose_dict['pan_deg'] * invert  #+ transform_dict['yaw_deg']
-        invert = -1 if transform_dict['pitch_invert'] else 1
-        navpose_dict['tilt_deg'] = navpose_dict['tilt_deg'] * invert  #+ transform_dict['pitch_deg']
+        #logger.log_warn("Transforming PT NavPose", data = [navpose_dict, pt_transform_dict], throttle_s = 10)
+        invert = -1 if pt_transform_dict['yaw_invert'] else 1
+        navpose_dict['pan_deg'] = base_navpose_dict['pan_deg'] * invert  #+ pt_transform_dict['yaw_deg']
+        invert = -1 if pt_transform_dict['pitch_invert'] else 1
+        navpose_dict['tilt_deg'] = base_navpose_dict['tilt_deg'] * invert  #+ pt_transform_dict['pitch_deg']
 
-        invert = -1 if transform_dict['yaw_invert'] else 1
-        navpose_dict['pan_deg_per_sec'] = navpose_dict['pan_deg_per_sec'] * invert
-        invert = -1 if transform_dict['pitch_invert'] else 1
-        navpose_dict['tilt_deg_per_sec'] = navpose_dict['tilt_deg_per_sec'] * invert
+        invert = -1 if pt_transform_dict['yaw_invert'] else 1
+        navpose_dict['pan_deg_per_sec'] = base_navpose_dict['pan_deg_per_sec'] * invert
+        invert = -1 if pt_transform_dict['pitch_invert'] else 1
+        navpose_dict['tilt_deg_per_sec'] = base_navpose_dict['tilt_deg_per_sec'] * invert
 
-        pan_deg = navpose_dict['pan_deg']
+        pan_deg = base_navpose_dict['pan_deg']
         if pan_deg == -999:
           pan_deg = 0
-        tilt_deg = navpose_dict['tilt_deg']
+        tilt_deg = base_navpose_dict['tilt_deg']
         if tilt_deg == -999:
           tilt_deg = 0
 
 
-        pan_deg_per_sec = navpose_dict['pan_deg_per_sec']
+        pan_deg_per_sec = base_navpose_dict['pan_deg_per_sec']
         if pan_deg_per_sec == -999:
           pan_deg_per_sec = 0
-        tilt_deg_per_sec = navpose_dict['tilt_deg_per_sec']
+        tilt_deg_per_sec = base_navpose_dict['tilt_deg_per_sec']
         if tilt_deg_per_sec == -999:
           tilt_deg_per_sec = 0
 
-        #logger.log_warn("Transformed PT NavPose", data = navpose_dict , throttle_s = 10)
+        #logger.log_warn("Transformed PT NavPose", data = base_navpose_dict , throttle_s = 10)
         ## Transpose Source Frame Nav to Pan Tilt Frame
-        tx = transform_dict['x_m'] + transform_dict.get('x_m_offset',0)
-        ty = transform_dict['y_m'] + transform_dict.get('y_m_offset',0)
-        tz = transform_dict['z_m'] + transform_dict.get('z_m_offset',0)
-        tr = transform_dict['roll_deg'] + transform_dict.get('roll_deg_offset',0)
-        tp = transform_dict['pitch_deg'] + transform_dict.get('pitch_deg_offset',0)
-        tyw = transform_dict['yaw_deg'] + transform_dict.get('yaw_deg_offset',0)
-        th = transform_dict['heading_deg'] + transform_dict.get('heading_deg_offset',0)
+        tx = pt_transform_dict['x_m'] + pt_transform_dict.get('x_m_offset',0)
+        ty = pt_transform_dict['y_m'] + pt_transform_dict.get('y_m_offset',0)
+        tz = pt_transform_dict['z_m'] + pt_transform_dict.get('z_m_offset',0)
+        tr = pt_transform_dict['roll_deg'] + pt_transform_dict.get('roll_deg_offset',0)
+        tp = pt_transform_dict['pitch_deg'] + pt_transform_dict.get('pitch_deg_offset',0)
+        tyw = pt_transform_dict['yaw_deg'] + pt_transform_dict.get('yaw_deg_offset',0)
+        th = pt_transform_dict['heading_deg'] + pt_transform_dict.get('heading_deg_offset',0)
 
         ##########################
-        roll_deg = navpose_dict['roll_deg']
+        roll_deg = base_navpose_dict['roll_deg']
         if roll_deg == -999:
           roll_deg = 0
-        pitch_deg = navpose_dict['pitch_deg']
+        pitch_deg = base_navpose_dict['pitch_deg']
         if pitch_deg == -999:
           pitch_deg = 0
-        yaw_deg = navpose_dict['yaw_deg']
+        yaw_deg = base_navpose_dict['yaw_deg']
         if yaw_deg == -999:
           yaw_deg = 0
 
-        [ar,ap,ay] = [roll_deg, -1 * pitch_deg, yaw_deg ]
-        [ar,ap,ay]  = rotate_enu_angles([ar,ap,ay],pan_deg + tyw,'z')
-        #logger.log_warn("PT RPI Adj", data = [ar,ap,ay], throttle_s = 5.0)
-        
+        [ar,ap,ay]  = rotate_enu_angles([roll_deg, -1 * pitch_deg, 0 ],pan_deg + tyw,'z')
+        #logger.log_warn("Got pt z rotate ar,ap,ay", data = [yaw_deg, ar,ap,ay], throttle_s = 5.0)
+        # [ar,ap,ay]  = rotate_enu_angles([ar,ap,0],pan_deg + tyw,'x')    
+        # logger.log_warn("Got pt x rotate ar,ap,ay", data = [yaw_deg, ar,ap,ay], throttle_s = 5.0)
+        # [ar,ap,ay]  = rotate_enu_angles([ar,ap,0],pan_deg + tyw,'y') 
+        # logger.log_warn("Got pt y rotate ar,ap,ay", data = [yaw_deg, ar,ap,ay], throttle_s = 5.0)
+
         [ptr,ptp,pty] = [0, tilt_deg, 0 ]
         [ptr,ptp,pty] = rotate_enu_angles([ptr,ptp,pty],pan_deg - tyw,'z')
+
         navpose_dict['pan_tilt_roll_deg'] = clean_angle(ptr + ar + tr)
         navpose_dict['pan_tilt_pitch_deg'] = clean_angle(ptp + -1 * ap + tp)
-        navpose_dict['pan_tilt_yaw_deg'] = clean_angle(pty + ay + tyw)
+        navpose_dict['pan_tilt_yaw_deg'] = clean_angle(yaw_deg  + ay + pty + pan_deg - tyw)
 
-        heading_deg = navpose_dict['heading_deg']
-        if heading_deg == -999:
-          heading_deg = 0
-        heading_adj = clean_angle(heading_deg  + th + pan_deg + tyw)
-        navpose_dict['pan_tilt_heading_deg'] = heading_adj
 
         ##########################
-        x_m = navpose_dict['x_m']
+        roll_deg_per_sec = base_navpose_dict['roll_deg_per_sec']
+        if roll_deg_per_sec == -999:
+          roll_deg_per_sec = 0
+        pitch_deg_per_sec = base_navpose_dict['pitch_deg_per_sec']
+        if pitch_deg_per_sec == -999:
+          pitch_deg_per_sec = 0
+        yaw_deg_per_sec = base_navpose_dict['yaw_deg_per_sec']
+        if yaw_deg_per_sec == -999:
+          yaw_deg_per_sec = 0
+
+        [ar,ap,ay]  = rotate_enu_angles([roll_deg_per_sec, -1 * pitch_deg_per_sec, 0 ],pan_deg_per_sec,'z')
+        #logger.log_warn("Got pt z dps rotate ar,ap,ay", data = [yaw_deg_per_sec, ar,ap,ay], throttle_s = 5.0)
+        # [ar,ap,ay]  = rotate_enu_angles([ar,ap,0],pan_deg_per_sec,'x')    
+        # #logger.log_warn("Got pt x dps rotate  ar,ap,ay", data = [yaw_deg_per_sec, ar,ap,ay], throttle_s = 5.0)
+        # [ar,ap,ay]  = rotate_enu_angles([ar,ap,0],pan_deg_per_sec,'y') 
+        # #logger.log_warn("Got pt y dps rotate  ar,ap,ay", data = [yaw_deg_per_sec, ar,ap,ay], throttle_s = 5.0)
+
+        [ptr,ptp,pty] = [0, tilt_deg_per_sec, 0 ]
+        [ptr,ptp,pty] = rotate_enu_angles([ptr,ptp,pty],pan_deg_per_sec - tyw,'z')
+
+        navpose_dict['pan_tilt_roll_deg_per_sec'] = clean_angle(ptr + ar + tr)
+        navpose_dict['pan_tilt_pitch_deg_per_sec'] = clean_angle(ptp + -1 * ap + tp)
+        navpose_dict['pan_tilt_yaw_deg_per_sec'] = clean_angle(yaw_deg_per_sec + pty + ay)
+
+
+        heading_deg = base_navpose_dict['heading_deg']
+        if heading_deg == -999:
+          heading_deg = 0
+        navpose_dict['pan_tilt_heading_deg'] = heading_deg
+        # heading_adj = clean_angle(heading_deg  + th + pan_deg + tyw)
+        # navpose_dict['pan_tilt_heading_deg'] = heading_adj
+
+        ##########################
+        x_m = base_navpose_dict['x_m']
         if x_m == -999:
           x_m = 0
-        y_m = navpose_dict['y_m']
+        y_m = base_navpose_dict['y_m']
         if y_m == -999:
           y_m = 0
-        z_m = navpose_dict['z_m']
+        z_m = base_navpose_dict['z_m']
         if z_m == -999:
           z_m = 0
 
@@ -1492,7 +1504,7 @@ def transform_pt_navpose_dict(navpose_dict, transform_dict, pt_transoform_dict =
         [ax,ay,az]  = rotate_enu_point([ax,ay,az],ptp ,'y')
         [ax,ay,az]  = rotate_enu_point([ax,ay,az],pan_deg,'z')
 
-        [ax,ay,az] = rotate_enu_point([ax,ay,az],-1 * source_transform['yaw_deg'],'z')
+        [ax,ay,az] = rotate_enu_point([ax,ay,az],-1 * transform_dict['yaw_deg'],'z')
         navpose_dict['pan_tilt_x_m'] = x_m + ax
         navpose_dict['pan_tilt_y_m'] = y_m + ay
         navpose_dict['pan_tilt_z_m'] = z_m + az
@@ -1504,38 +1516,38 @@ def transform_pt_navpose_dict(navpose_dict, transform_dict, pt_transoform_dict =
         ##########################
         if navpose_dict['has_location'] == True:
           cur_geo = GeoPoint()
-          cur_geo.latitude = navpose_dict['latitude']
-          cur_geo.longitude = navpose_dict['longitude']
+          cur_geo.latitude = base_navpose_dict['latitude']
+          cur_geo.longitude = base_navpose_dict['longitude']
           tr_geo = get_geopoint_at_enu_point(cur_geo,[navpose_dict['pan_tilt_x_m'],navpose_dict['pan_tilt_y_m'],navpose_dict['pan_tilt_z_m']])
           navpose_dict['pan_tilt_latitude'] = tr_geo.latitude
           navpose_dict['pan_tilt_longitude'] = tr_geo.longitude
 
         if navpose_dict['has_altitude'] == True:
-          navpose_dict['pan_tilt_altitude_m'] = navpose_dict['altitude_m'] + navpose_dict['pan_tilt_z_m']
+          navpose_dict['pan_tilt_altitude_m'] = base_navpose_dict['altitude_m'] + navpose_dict['pan_tilt_z_m']
 
         if navpose_dict['has_depth'] == True:
-          navpose_dict['pan_tilt_depth_m'] = navpose_dict['depth_m'] - navpose_dict['pan_tilt_z_m']
+          navpose_dict['pan_tilt_depth_m'] = base_navpose_dict['depth_m'] - navpose_dict['pan_tilt_z_m']
 
         #logger.log_warn("Got PT Angle Adj", data = [ptr,navpose_dict['pan_tilt_roll_deg'],ptp,  navpose_dict['pan_tilt_pitch_deg']], throttle_s = 5.0)
 
-        navpose_dict['pan_tilt_heading_deg_per_sec'] = navpose_dict['heading_deg_per_sec']
-        navpose_dict['pan_tilt_heading_m_per_sec'] = navpose_dict['heading_m_per_sec']
+        navpose_dict['pan_tilt_heading_deg_per_sec'] = base_navpose_dict['heading_deg_per_sec']
+        navpose_dict['pan_tilt_heading_m_per_sec'] = base_navpose_dict['heading_m_per_sec']
 
         if navpose_dict['has_location'] == True:
-          navpose_dict['pan_tilt_location_m_per_sec'] = navpose_dict['location_m_per_sec']
+          navpose_dict['pan_tilt_location_m_per_sec'] = base_navpose_dict['location_m_per_sec']
 
         if navpose_dict['has_altitude'] == True:
-          navpose_dict['pan_tilt_altitude_m_per_sec'] = navpose_dict['altitude_m_per_sec'] #+ navpose_dict['pan_tilt_z_m_per_sec']
+          navpose_dict['pan_tilt_altitude_m_per_sec'] = base_navpose_dict['altitude_m_per_sec'] #+ navpose_dict['pan_tilt_z_m_per_sec']
 
         if navpose_dict['has_depth'] == True:
-          navpose_dict['pan_tilt_depth_m_per_sec'] = navpose_dict['depth_m_per_sec'] #- navpose_dict['pan_tilt_z_m_per_sec']
+          navpose_dict['pan_tilt_depth_m_per_sec'] = base_navpose_dict['depth_m_per_sec'] #- navpose_dict['pan_tilt_z_m_per_sec']
 
-        navpose_dict['pt_transform'] = transform_dict           
+        navpose_dict['pt_transform'] = pt_transform_dict           
       except Exception as e:
         success = False
         logger.log_warn("Failed to transfrom PT NavPose dict: " + str(e), throttle_s = 5.0)
 
-  
+  #logger.log_warn("Ending with yaw and pt yaw", data = [navpose_dict['yaw_deg'], navpose_dict['pan_tilt_yaw_deg']], throttle_s = 10)
   #logger.log_warn("Transformed NavPose", data = navpose_dict , throttle_s = 10)
   return navpose_dict
 
@@ -1545,31 +1557,31 @@ def transform_pt_navpose_dict(navpose_dict, transform_dict, pt_transoform_dict =
 # NavPose Data Helper Functions
 
 
-def convert_navpose_amsl2wgs84(npdata_dict):
-  if npdata_dict['frame_altitude'] == 'AMSL':
+def convert_navpose_amsl2wgs84(navpose_dict):
+  if navpose_dict['frame_altitude'] == 'AMSL':
     geopoint_in = GeoPoint()
-    geopoint_in.latitude = npdata_dict['latitude']
-    geopoint_in.longitude = npdata_dict['longitude']
-    geopoint_in.altitude = npdata_dict['altitude_m']
+    geopoint_in.latitude = navpose_dict['latitude']
+    geopoint_in.longitude = navpose_dict['longitude']
+    geopoint_in.altitude = navpose_dict['altitude_m']
     geopoint_out = convert_amsl_to_wgs84(geopoint_in)
-    npdata_dict['latitude'] = geopoint_out.latitude
-    npdata_dict['longitude'] = geopoint_out.longitude
-    npdata_dict['altitude_m'] = geopoint_out.altitude
-    npdata_dict['frame_altitude'] = 'WGS84'
-  return npdata_dict
+    navpose_dict['latitude'] = geopoint_out.latitude
+    navpose_dict['longitude'] = geopoint_out.longitude
+    navpose_dict['altitude_m'] = geopoint_out.altitude
+    navpose_dict['frame_altitude'] = 'WGS84'
+  return navpose_dict
 
-def convert_navpose_wgs842amsl(npdata_dict):
-  if npdata_dict['frame_altitude'] == 'WGS84':
+def convert_navpose_wgs842amsl(navpose_dict):
+  if navpose_dict['frame_altitude'] == 'WGS84':
     geopoint_in = GeoPoint()
-    geopoint_in.latitude = npdata_dict['latitude']
-    geopoint_in.longitude = npdata_dict['longitude']
-    geopoint_in.altitude = npdata_dict['altitude_m']
+    geopoint_in.latitude = navpose_dict['latitude']
+    geopoint_in.longitude = navpose_dict['longitude']
+    geopoint_in.altitude = navpose_dict['altitude_m']
     geopoint_out = convert_wgs84_to_amsl(geopoint_in)
-    npdata_dict['latitude'] = geopoint_out.latitude
-    npdata_dict['longitude'] = geopoint_out.longitude
-    npdata_dict['altitude_m'] = geopoint_out.altitude
-    npdata_dict['frame_altitude'] = 'AMSL'
-  return npdata_dict
+    navpose_dict['latitude'] = geopoint_out.latitude
+    navpose_dict['longitude'] = geopoint_out.longitude
+    navpose_dict['altitude_m'] = geopoint_out.altitude
+    navpose_dict['frame_altitude'] = 'AMSL'
+  return navpose_dict
 
 
   
@@ -1579,41 +1591,41 @@ def convert_navpose_wgs842amsl(npdata_dict):
 ### pitch through unchanged. Each converter tags the dict's frame_nav with the
 ### frame it converted to. Linear velocity takes the position's transform; the
 ### roll and pitch rates pass through and the yaw rate changes sign.
-def convert_navpose_enu2ned(npdata_dict):
-  rpy_enu_d = [npdata_dict['roll_deg'], npdata_dict['pitch_deg'], npdata_dict['yaw_deg']]
+def convert_navpose_enu2ned(navpose_dict):
+  rpy_enu_d = [navpose_dict['roll_deg'], navpose_dict['pitch_deg'], navpose_dict['yaw_deg']]
   yaw_ned_d = convert_yaw_enu2ned(rpy_enu_d[2])
   rpy_ned_d = [rpy_enu_d[0],rpy_enu_d[1],yaw_ned_d]
-  [npdata_dict['roll_deg'], npdata_dict['pitch_deg'], npdata_dict['yaw_deg']] = rpy_ned_d
+  [navpose_dict['roll_deg'], navpose_dict['pitch_deg'], navpose_dict['yaw_deg']] = rpy_ned_d
 
-  point_ned= [npdata_dict['y_m'], npdata_dict['x_m'], - npdata_dict['z_m']]
-  [npdata_dict['x_m'], npdata_dict['y_m'], npdata_dict['z_m']] = point_ned
+  point_ned= [navpose_dict['y_m'], navpose_dict['x_m'], - navpose_dict['z_m']]
+  [navpose_dict['x_m'], navpose_dict['y_m'], navpose_dict['z_m']] = point_ned
 
-  if 'x_m_per_sec' in npdata_dict:
-    vel_ned = [npdata_dict['y_m_per_sec'], npdata_dict['x_m_per_sec'], - npdata_dict['z_m_per_sec']]
-    [npdata_dict['x_m_per_sec'], npdata_dict['y_m_per_sec'], npdata_dict['z_m_per_sec']] = vel_ned
-  if 'yaw_deg_per_sec' in npdata_dict:
-    npdata_dict['yaw_deg_per_sec'] = - npdata_dict['yaw_deg_per_sec']
+  if 'x_m_per_sec' in navpose_dict:
+    vel_ned = [navpose_dict['y_m_per_sec'], navpose_dict['x_m_per_sec'], - navpose_dict['z_m_per_sec']]
+    [navpose_dict['x_m_per_sec'], navpose_dict['y_m_per_sec'], navpose_dict['z_m_per_sec']] = vel_ned
+  if 'yaw_deg_per_sec' in navpose_dict:
+    navpose_dict['yaw_deg_per_sec'] = - navpose_dict['yaw_deg_per_sec']
 
-  npdata_dict['frame_nav'] = 'NED'
-  return npdata_dict
+  navpose_dict['frame_nav'] = 'NED'
+  return navpose_dict
 
-def convert_navpose_ned2enu(npdata_dict):
-  rpy_ned_d = [npdata_dict['roll_deg'], npdata_dict['pitch_deg'], npdata_dict['yaw_deg']]
+def convert_navpose_ned2enu(navpose_dict):
+  rpy_ned_d = [navpose_dict['roll_deg'], navpose_dict['pitch_deg'], navpose_dict['yaw_deg']]
   yaw_enu_d = convert_yaw_ned2enu(rpy_ned_d[2])
   rpy_enu_d = [rpy_ned_d[0],rpy_ned_d[1],yaw_enu_d]
-  [npdata_dict['roll_deg'], npdata_dict['pitch_deg'], npdata_dict['yaw_deg']] = rpy_enu_d
+  [navpose_dict['roll_deg'], navpose_dict['pitch_deg'], navpose_dict['yaw_deg']] = rpy_enu_d
 
-  point_enu = [npdata_dict['y_m'], npdata_dict['x_m'], - npdata_dict['z_m']]
-  [npdata_dict['x_m'], npdata_dict['y_m'], npdata_dict['z_m']] = point_enu
+  point_enu = [navpose_dict['y_m'], navpose_dict['x_m'], - navpose_dict['z_m']]
+  [navpose_dict['x_m'], navpose_dict['y_m'], navpose_dict['z_m']] = point_enu
 
-  if 'x_m_per_sec' in npdata_dict:
-    vel_enu = [npdata_dict['y_m_per_sec'], npdata_dict['x_m_per_sec'], - npdata_dict['z_m_per_sec']]
-    [npdata_dict['x_m_per_sec'], npdata_dict['y_m_per_sec'], npdata_dict['z_m_per_sec']] = vel_enu
-  if 'yaw_deg_per_sec' in npdata_dict:
-    npdata_dict['yaw_deg_per_sec'] = - npdata_dict['yaw_deg_per_sec']
+  if 'x_m_per_sec' in navpose_dict:
+    vel_enu = [navpose_dict['y_m_per_sec'], navpose_dict['x_m_per_sec'], - navpose_dict['z_m_per_sec']]
+    [navpose_dict['x_m_per_sec'], navpose_dict['y_m_per_sec'], navpose_dict['z_m_per_sec']] = vel_enu
+  if 'yaw_deg_per_sec' in navpose_dict:
+    navpose_dict['yaw_deg_per_sec'] = - navpose_dict['yaw_deg_per_sec']
 
-  npdata_dict['frame_nav'] = 'ENU'
-  return npdata_dict
+  navpose_dict['frame_nav'] = 'ENU'
+  return navpose_dict
 
 
 
@@ -2095,7 +2107,7 @@ def get_xyz_from_rangebearings(range_m, azimuth_deg, elevation_deg):
     return x_m, y_m, z_m
 
 ### The geoid height N (pygeodesy GeoidKarney) is the geoid's height above the
-### WGS84 ellipsoid, so ellipsoid height h = AMSL + N and AMSL = h - N.
+### WGS84 ellipsoid, so ellipsoid height th = AMSL + N and AMSL = th - N.
 def convert_amsl_to_wgs84(geopoint_in):
   geoid_height = get_navpose_geoid_height_at_geopoint(geopoint_in)
   geopoint_out = GeoPoint()

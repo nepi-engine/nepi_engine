@@ -181,6 +181,9 @@ class DepthMapIF(DataProductIF):
     width_deg = 100
     height_deg =  70
 
+    source_status_dict = None
+    source_navpose_dict = None
+
     def __init__(self, 
                 name = 'depth_map',
                 namespace = None,
@@ -397,8 +400,8 @@ class DepthMapIF(DataProductIF):
                         perspective = self.perspective,
                         init_overlay_text_list = init_overlay_text_list,
                         options_dict = options_dict,
-                        callback_dict = callback_dict,
                         caps_dict = caps_dict,
+                        callback_dict = callback_dict,
                         live_adjustments_disabled = self.live_adjustments_disabled,
                         aspect_adjustment_disabled = self.aspect_adjustment_disabled,
                         msg_if = self.msg_if,
@@ -679,7 +682,11 @@ class DepthMapIF(DataProductIF):
                              min_range_m = 0,
                              max_range_m = 100,
                              timestamp = None,
-                             pub_twice = False
+                             pub_twice = False,
+                            source_status_dict = None,
+                            source_navpose_dict = None,
+                            pre_process_callback = None,
+                            post_process_callback = None
                             ):
         """Publish a NumPy depth map array as a ROS Image message.
 
@@ -721,13 +728,49 @@ class DepthMapIF(DataProductIF):
                 return np_depth_map
 
 
-            self.status_msg.encoding = encoding
 
+
+            # if self.callback_dict.get('get_source_status_callback', None) is not None and  source_status_dict is None:
+            #         try:
+            #             source_status_dict = self.callback_dict['get_source_status_callback']()
+            #         except Exception as e:
+            #             self.msg_if.pub_debug("Failed to get_source_status_callback: " + str(e) , throttle_s = 5)
+            # if source_status_dict is None:
+            #     source_status_dict = dict()
+            # self.source_status_dict = source_status_dict
+            # width_deg = source_status_dict.get('width_deg', width_deg)
+            # height_deg = source_status_dict.get('height_deg', height_deg)
+            # if width_deg is not None and height_deg is not None:
+            #     self.set_width_deg(width_deg)
+            #     self.set_height_deg(height_deg)
+            # #self.msg_if.pub_warn("Got Updated width deg", data = [self.width_org,self.width_proc,self.width_deg], throttle_s = 5.0)
+            # self.source_navpose_topic = source_status_dict.get('navpose_topic', None)
+            # if source_navpose_dict is None:
+            #     source_navpose_dict = source_status_dict.get('navpose_msg', None)
+                
+            # if self.callback_dict.get('get_source_navpose_callback', None) is not None and  source_navpose_dict is None:
+            #         try:
+            #             source_navpose_dict = self.callback_dict['get_source_navpose_callback']()
+            #         except Exception as e:
+            #             self.msg_if.pub_debug("Failed to get_source_navpose_callback: " + str(e) , throttle_s = 5)
+            # if source_navpose_dict is not None:
+            #     self.source_navpose_dict = source_navpose_dict
+            #     navpose_dict = source_navpose_dict
+            # else:
+            #     navpose_dict = self.get_navpose_dict()
+
+
+
+            #self.msg_if.pub_debug("Got timestamp: " + str(timestamp) )
             if timestamp == None:
-                timestamp = nepi_utils.get_time()
+                timestamp = source_status_dict.get('timestamp',nepi_utils.get_time())
             else:
                 timestamp = nepi_sdk.sec_from_timestamp(timestamp)
+            #self.msg_if.pub_debug("Using timestamp: " + str(timestamp) )
 
+
+            self.encoding = encoding
+            self.status_msg.encoding = encoding
 
             current_time = nepi_utils.get_time()
             latency = (current_time - timestamp)
@@ -761,10 +804,25 @@ class DepthMapIF(DataProductIF):
 
             self.status_msg.publishing = True
 
-            if self.node_if is not None and self.needs_data == True:
+            if self.node_if is not None and self.needs_data == True and np_depth_map is not None:
                 #Convert to ros Image message
+                adj_np_depth_map = copy.deepcopy(np_depth_map)
+                # try:
+                #     adj_np_depth_map = self.image_if._liveAdjust(adj_np_depth_map) 
+                #     is_stabilized = source_status_dict.get('stabilize_enabled', False)
+                #     if is_stabilized == True:
+                #         self.stabilize_disabled = True
+                #         self.stabilize_enabled = True
+                #         self.stabilize_rotate_deg = source_status_dict.get('stabilize_rotate_deg', 0)
+                #     else:
+                #         adj_np_depth_map = self.image_if._stabilizeAdjust(adj_np_depth_map, navpose_dict)          
+                #         self.stabilize_disabled = False
+                #         self.stabilize_enabled = self.stabilize_enabled and self.caps_dict['has_stabilize']
+                # except:
+                #     self.msg_if.pub_debug("Failed to Adjust Depth Map: " + str(e) , throttle = 5)
+
                 try:
-                    ros_img = nepi_img.cv2img_to_rosimg(np_depth_map, encoding=encoding)
+                    ros_img = nepi_img.cv2img_to_rosimg(adj_np_depth_map, encoding=encoding)
                     sec = nepi_sdk.sec_from_timestamp(timestamp)
                     ros_img.header = nepi_sdk.create_header_msg(time_sec = sec, frame_id = 'None')
                     #self.msg_if.pub_debug("Publishing Image with header: " + str(ros_img.header) , throttle_s = 5.0)
@@ -789,7 +847,11 @@ class DepthMapIF(DataProductIF):
                                         width_deg = self.width_deg,
                                         height_deg = self.height_deg,
                                         timestamp = timestamp,
-                                        pub_twice = pub_twice
+                                        pub_twice = pub_twice,
+                                        source_status_dict = source_status_dict,
+                                        source_navpose_dict = source_navpose_dict,
+                                        pre_process_callback = pre_process_callback,
+                                        post_process_callback = post_process_callback
                                     )
 
             # Save Data

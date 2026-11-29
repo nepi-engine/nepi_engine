@@ -249,6 +249,9 @@ class IDXDeviceIF(DeviceIF):
     pointcloud_thread = None
 
 
+    image_stabilize_updated = None
+    depthmap_stabilize_updated = None
+
     device_disabled = False
 
     start_time = 0
@@ -1215,7 +1218,10 @@ class IDXDeviceIF(DeviceIF):
             fps_changing = 0 in self.fps_queue[data_product]
             if fps_changed or fps_changing:
                 self.publish_status()
-  
+
+    def stabilizeUpdatedCb(self,enabled):
+        self.image_stabilize_updated = enabled
+        self.depthmap_stabilize_updated = enabled
 
     # Image from img_get_function can be CV2 or ROS image.  Will be converted as needed in the thread
     def image_thread_proccess(self, data_product):
@@ -1254,11 +1260,13 @@ class IDXDeviceIF(DeviceIF):
             if data_product == 'color_image':
                 self.msg_if.pub_debug("Creating ColorImageIF for data product: " + data_product)
                 dp_namespace = self.namespace
+                callback_dict = dict(stabilize_updated = self.stabilizeUpdatedCb)
                 self.color_image_if = ColorImageIF(namespace = dp_namespace,
                             data_source_description = self.data_source_description,
                             data_ref_description = self.data_ref_description,
                             perspective = self.perspective,
                             caps_dict = caps_dict,
+                            callback_dict = callback_dict,
                             msg_if = self.msg_if,
                             node_if = self.node_if,
                             save_data_if = self.save_data_if,
@@ -1307,10 +1315,16 @@ class IDXDeviceIF(DeviceIF):
                             self.set_aspect_ratio = self.width_deg_px / self.height_deg_px
                             width_deg = round(self.width_deg  / self.set_aspect_ratio * self.cur_aspect_ratio,0)
                             height_deg = self.height_deg
+
+                            stabilize_updated = copy.deepcopy(self.image_stabilize_updated)
+                            self.image_stabilize_updated = None
+                            if stabilize_updated is not None:
+                                self.color_image_if.set_stabilize_enable(stabilize_updated)
+
                             cv2_img = self.color_image_if.publish_cv2_img(cv2_img, encoding = encoding,
                                                             timestamp = timestamp,
                                                             width_deg = width_deg,
-                                                            height_deg = height_deg
+                                                            height_deg = height_deg,
                                                             )
                             
                             self.color_image_width_deg = self.color_image_if.get_width_deg_current()
@@ -1377,10 +1391,12 @@ class IDXDeviceIF(DeviceIF):
                 'has_stabilize': True
             }
             dp_namespace = self.namespace
+            callback_dict = dict(stabilize_updated = self.stabilizeUpdatedCb)
             self.depthmap_if = DepthMapIF(namespace = dp_namespace,
                         data_source_description = self.data_source_description,
                         data_ref_description = self.data_ref_description,
                         caps_dict = caps_dict,
+                        callback_dict = callback_dict,
                         pub_image = True,
                         init_overlay_text_list = [],
                         msg_if = self.msg_if,
@@ -1432,6 +1448,15 @@ class IDXDeviceIF(DeviceIF):
                             min_range_m = self.min_range_m + self.start_range_ratio * range_m
                             max_range_m = self.max_range_m - (1-self.stop_range_ratio) * range_m
                             #self.msg_if.pub_debug("Using Min Max Ranges: " + str([self.min_range_m,self.max_range_m]))
+
+                            stabilize_updated = copy.deepcopy(self.depthmap_stabilize_updated)
+                            self.depthmap_stabilize_updated = None
+                            if stabilize_updated is not None:
+                                try:
+                                    self.depthmap_if.image_if.set_stabilize_enable(stabilize_updated)
+                                except:
+                                    pass
+
                             np_depth_map = self.depthmap_if.publish_np_depth_map(np_depth_map,
                                                     encoding = encoding,
                                                     width_deg = width_deg,

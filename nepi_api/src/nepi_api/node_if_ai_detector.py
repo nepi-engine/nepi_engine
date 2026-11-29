@@ -1789,6 +1789,13 @@ class AiDetectorIF:
             self.imgs_info_dict[source_topic]['width_deg'] = status_msg.width_deg
             self.imgs_info_dict[source_topic]['height_deg'] = status_msg.height_deg
             self.imgs_info_dict[source_topic]['stabilize_rotate_deg'] = status_msg.stabilize_rotate_deg
+
+            self.imgs_info_dict[source_topic]['live_adjust_rotate_deg'] = status_msg.live_adjust_rotate_deg
+            self.imgs_info_dict[source_topic]['live_adjust_x_pixels'] = status_msg.live_adjust_x_pixels
+            self.imgs_info_dict[source_topic]['live_adjust_x_degs'] = status_msg.live_adjust_x_degs
+            self.imgs_info_dict[source_topic]['live_adjust_y_pixels'] = status_msg.live_adjust_y_pixels
+            self.imgs_info_dict[source_topic]['live_adjust_y_degs'] = status_msg.live_adjust_y_degs
+
             self.imgs_info_dict[source_topic]['navpose_msg'] = status_msg.navpose_msg
             self.imgs_info_dict[source_topic]['depth_map_topic'] = status_msg.depth_map_topic
             self.imgs_info_dict[source_topic]['pointcloud_topic'] = status_msg.pointcloud_topic
@@ -2116,6 +2123,8 @@ class AiDetectorIF:
             if navpose_msg is None:
                 navpose_msg = NavPose()
             navpose_dict = nepi_nav.convert_navpose_msg2dict(navpose_msg)
+            transform = None
+            navpose_dict = nepi_nav.transform_navpose_dict(navpose_dict,transform)
             navpose = nepi_nav.get_navpose_from_dict(navpose_dict)
             # self.msg_if.pub_warn("Got navpose dict", data = navpose_dict, throttle_s = 10)
 
@@ -2126,19 +2135,29 @@ class AiDetectorIF:
                 if source_topic in self.imgs_info_dict.keys():
                     image_fov_vert = self.imgs_info_dict[source_topic]['height_deg']
                     image_fov_horz = self.imgs_info_dict[source_topic]['width_deg']
-                    image_rotate_deg = self.imgs_info_dict[source_topic]['stabilize_rotate_deg']
+                    stabilize_rotate_deg = self.imgs_info_dict[source_topic]['stabilize_rotate_deg']
+                    live_adjust_rotate_deg = self.imgs_info_dict[source_topic]['live_adjust_rotate_deg']
+                    live_adjust_x_pixels = self.imgs_info_dict[source_topic]['live_adjust_x_pixels']
+                    live_adjust_x_degs = self.imgs_info_dict[source_topic]['live_adjust_x_degs']
+                    live_adjust_y_pixels = self.imgs_info_dict[source_topic]['live_adjust_y_pixels']
+                    live_adjust_y_degs = self.imgs_info_dict[source_topic]['live_adjust_y_degs']
                 else:
                     image_fov_vert = 70
                     image_fov_horz = 100
-                    image_rotate_deg = 0
+                    stabilize_rotate_deg = 0
+                    live_adjust_rotate_deg = 0
+                    live_adjust_x_pixels = 0
+                    live_adjust_x_degs = 0
+                    live_adjust_y_pixels = 0
+                    live_adjust_y_degs = 0
 
                 object_loc_y_pix = float(detect_dict['ymin'] + ((detect_dict['ymax'] - detect_dict['ymin']))  / 2) 
                 object_loc_x_pix = float(detect_dict['xmin'] + ((detect_dict['xmax'] - detect_dict['xmin']))  / 2)
                 object_loc_y_ratio_from_center = float(object_loc_y_pix - img_dict['image_height']/2) / float(img_dict['image_height']/2)
                 object_loc_x_ratio_from_center = float(object_loc_x_pix - img_dict['image_width']/2) / float(img_dict['image_width']/2)
-                vert_angle_deg = (object_loc_y_ratio_from_center * float(image_fov_vert/2))
-                horz_angle_deg = - (object_loc_x_ratio_from_center * float(image_fov_horz/2))
-
+                vert_angle_deg = (object_loc_y_ratio_from_center * float(image_fov_vert/2))  + live_adjust_y_degs
+                horz_angle_deg = -1 * (object_loc_x_ratio_from_center * float(image_fov_horz/2))  - live_adjust_x_degs
+                [target_yaw_deg,target_pitch_deg] = nepi_utils.rotate_point(horz_angle_deg,vert_angle_deg,stabilize_rotate_deg + live_adjust_rotate_deg)
 
                 target_range_m = -999
                 if np_depth_map is not None:
@@ -2172,7 +2191,13 @@ class AiDetectorIF:
                     target_msg.uid = detect_dict['uid']
                     target_msg.confidence = detect_dict['prob']
 
-                    # 2D Data ENU Reference Frame
+                    # 2D Data Image Reference Frame
+                    target_msg.x_center_pixel = int(object_loc_x_pix)
+                    target_msg.x_center_deg = horz_angle_deg
+
+                    target_msg.y_center_pixel = int(object_loc_y_pix)
+                    target_msg.y_center_deg = vert_angle_deg
+
                     target_msg.xmin_pixel = detect_dict['xmin']
                     target_msg.xmax_pixel = detect_dict['xmax']
 
@@ -2200,15 +2225,8 @@ class AiDetectorIF:
                     # target_msg.height_meters = detect_dict['height_meters']
                     # target_msg.depth_meters = detect_dict['depth_meters']
                     # target_msg.area_meters = detect_dict['area_meters']
+                    # target_msg.center_xyz_meters = detect_dict['center_xyz_meters']
 
-                    #target_msg.center_xyz_meters = detect_dict['center_xyz_meters']
-
-                    # Range, Bearing, Nav, and Pose Data ENU Reference Frame
-                    target_msg.range_m = target_range_m
-                    #self.msg_if.pub_debug("Adjusting Horz and Vert Angles", data = [horz_angle_deg,vert_angle_deg,image_rotate_deg], throttle_s = 5)
-                    [horz_angle_deg,vert_angle_deg] = nepi_utils.rotate_point(horz_angle_deg,vert_angle_deg,image_rotate_deg)
-                    target_msg.azimuth_deg = horz_angle_deg 
-                    target_msg.elevation_deg = vert_angle_deg   
 
                     # Color Distribution Percent
                     target_msg.color_black = target_signature_dict['color_black']
@@ -2231,6 +2249,7 @@ class AiDetectorIF:
                     # Contour Data
                     target_msg.contour_moments = target_signature_dict['contour_moments']
 
+
                     ##################
                     # Target NavPose
 
@@ -2242,13 +2261,13 @@ class AiDetectorIF:
                     target_navpose['frame_depth'] = navpose['frame_depth']
                     target_navpose['geoid_height_meters'] = navpose['geoid_height_meters']
 
-
-                    target_navpose['pitch_deg'] = navpose['pitch_deg'] + vert_angle_deg
-                    target_navpose['yaw_deg'] = navpose['yaw_deg'] + horz_angle_deg
-                    target_navpose['heading_deg'] = navpose['heading_deg'] + horz_angle_deg
+                    target_navpose['roll_deg'] = 0
+                    target_navpose['pitch_deg'] = 0
+                    target_navpose['yaw_deg'] = navpose['yaw_deg'] + target_yaw_deg
+                    target_navpose['heading_deg'] = 0 
 
                     if target_range_m != -999:
-                        [x,y,z] = nepi_nav.get_xyz_from_rangebearings(target_range_m,horz_angle_deg,vert_angle_deg)
+                        [x,y,z] = [navpose['x_m'],navpose['y_m'],navpose['z_m']] + nepi_nav.get_xyz_from_rangebearings(target_range_m,target_yaw_deg,target_pitch_deg)
                         
                         if navpose['latitude'] != 0 and navpose['latitude'] != 0:
                             gp = nepi_nav.get_geopoint_at_enu_point(navpose,[x,y,z])
@@ -2300,10 +2319,29 @@ class AiDetectorIF:
 
                     target_msg.depth_m = target_navpose['depth_m']
                     target_msg.depth_m_per_sec = target_navpose['depth_m_per_sec']
-                        
+
+
+                    ########################
+                    # Range, Bearing, Nav, and Pose Data ENU Reference Frame
+
+                    source_pan_deg = navpose['yaw_deg'] - navpose_dict['yaw_deg']
+
+                    if navpose_dict['has_pan_tilt'] == False:
+                        source_tilt_deg = navpose_dict['transform']['pitch_deg']
+                    else:
+                        source_tilt_deg = navpose_dict['tilt_deg'] + navpose_dict['pt_transform']['pitch_deg']
+
+
+                    target_msg.range_m = target_range_m
+                    target_msg.azimuth_deg =  source_pan_deg + target_yaw_deg 
+                    target_msg.elevation_deg =  source_tilt_deg + target_pitch_deg
+                    
+   
+
+
                     targets_msg_list.append(target_msg)
                 except Exception as e:
-                    self.msg_if.pub_debug("Failed to get all data from detect dict: " + str(e)) 
+                    self.msg_if.pub_warn("Failed to get all data from detect dict: " + str(e)) 
 
 
 
