@@ -3085,9 +3085,7 @@ class BaseImageIF(DataProductIF):
                 if process_data == True and  cv2_img is not None:
                     cv2_img = self.process_cv2_img(cv2_img)
 
-                ########
-                if cv2_img is not None:
-                    cv2_img = self._liveAdjust(cv2_img) 
+
 
                 ########
                 if cv2_img is not None:
@@ -3101,7 +3099,9 @@ class BaseImageIF(DataProductIF):
                         self.stabilize_disabled = False
                         self.stabilize_enabled = self.stabilize_enabled and self.caps_dict['has_stabilize']
                 
-
+                ########
+                if cv2_img is not None:
+                    cv2_img = self._liveAdjust(cv2_img) 
                     
 
 
