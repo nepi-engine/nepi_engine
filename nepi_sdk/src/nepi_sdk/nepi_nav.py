@@ -1329,9 +1329,9 @@ def transform_navpose_dict(navpose_dict, transform_dict, do_checks = True):
           invert = -1 if transform_dict['y_invert'] else 1
           npy = navpose_dict['altitude_m'] * invert + ty
           npz = 0
-          [npx,npy,npz]  = rotate_enu_point([npx,npy,npz],ar,'x')
-          [npx,npy,npz]  = rotate_enu_point([npx,npy,npz],ap,'y')
-          [npx,npy,npz]  = rotate_enu_point([npx,npy,npz],ay,'z')
+          # [npx,npy,npz]  = rotate_enu_point([npx,npy,npz],ar,'x')
+          # [npx,npy,npz]  = rotate_enu_point([npx,npy,npz],ap,'y')
+          # [npx,npy,npz]  = rotate_enu_point([npx,npy,npz],ay,'z')
           tnp_dict['altitude_m'] = npy
 
 
@@ -1339,9 +1339,9 @@ def transform_navpose_dict(navpose_dict, transform_dict, do_checks = True):
           invert = -1 if transform_dict['y_invert'] else 1
           npy = navpose_dict['altitude_m_per_sec'] * invert
           npz = 0
-          [npx,npy,npz]  = rotate_enu_point([npx,npy,npz],ar,'x')
-          [npx,npy,npz]  = rotate_enu_point([npx,npy,npz],ap,'y')
-          [npx,npy,npz]  = rotate_enu_point([npx,npy,npz],ay,'z')
+          # [npx,npy,npz]  = rotate_enu_point([npx,npy,npz],ar,'x')
+          # [npx,npy,npz]  = rotate_enu_point([npx,npy,npz],ap,'y')
+          # [npx,npy,npz]  = rotate_enu_point([npx,npy,npz],ay,'z')
           tnp_dict['altitude_m_per_sec'] = npy
 
 
@@ -1353,18 +1353,18 @@ def transform_navpose_dict(navpose_dict, transform_dict, do_checks = True):
           invert = -1 if transform_dict['y_invert'] else 1
           npy = navpose_dict['depth_m'] * invert + ty
           npz = 0
-          [npx,npy,npz]  = rotate_enu_point([npx,npy,npz],ar,'x')
-          [npx,npy,npz]  = rotate_enu_point([npx,npy,npz],ap,'y')
-          [npx,npy,npz]  = rotate_enu_point([npx,npy,npz],ay,'z')
+          # [npx,npy,npz]  = rotate_enu_point([npx,npy,npz],ar,'x')
+          # [npx,npy,npz]  = rotate_enu_point([npx,npy,npz],ap,'y')
+          # [npx,npy,npz]  = rotate_enu_point([npx,npy,npz],ay,'z')
           tnp_dict['depth_m'] = npy
 
           npx = 0
           invert = -1 if transform_dict['y_invert'] else 1
           npy = navpose_dict['depth_m_per_sec'] * invert
           npz = 0
-          [npx,npy,npz]  = rotate_enu_point([npx,npy,npz],ar,'x')
-          [npx,npy,npz]  = rotate_enu_point([npx,npy,npz],ap,'y')
-          [npx,npy,npz]  = rotate_enu_point([npx,npy,npz],ay,'z')
+          # [npx,npy,npz]  = rotate_enu_point([npx,npy,npz],ar,'x')
+          # [npx,npy,npz]  = rotate_enu_point([npx,npy,npz],ap,'y')
+          # [npx,npy,npz]  = rotate_enu_point([npx,npy,npz],ay,'z')
           tnp_dict['depth_m_per_sec'] = npy
 
           tnp_dict['transform'] = transform_dict           
