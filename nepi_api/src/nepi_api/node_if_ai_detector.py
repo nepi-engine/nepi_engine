@@ -2267,8 +2267,8 @@ class AiDetectorIF:
                         target_navpose['frame_depth'] = navpose['frame_depth']
                         target_navpose['geoid_height_meters'] = navpose['geoid_height_meters']
 
-                        target_navpose['roll_deg'] = 0
-                        target_navpose['pitch_deg'] = 0
+                        target_navpose['roll_deg'] = navpose['roll_deg']
+                        target_navpose['pitch_deg'] = navpose['pitch_deg'] + target_pitch_deg
                         target_navpose['yaw_deg'] = navpose['yaw_deg'] + target_yaw_deg
                         target_navpose['heading_deg'] = 0 
 
