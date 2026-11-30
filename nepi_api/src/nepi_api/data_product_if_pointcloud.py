@@ -201,6 +201,9 @@ class PointcloudIF(DataProductIF):
     source_status_dict = None
     source_navpose_dict = None
 
+    image_ns = ''
+    depth_map_ns = ''
+    pointcloud_ns = ''
     def __init__(self, 
                 name = 'pointcloud',
                 namespace = None,
@@ -606,6 +609,10 @@ class PointcloudIF(DataProductIF):
     def update_status_msg(self, status_msg):
 
         if self.node_if is not None:
+            status_msg.image_topic = self.image_ns
+            status_msg.depth_map_topic = self.depth_map_ns
+            status_msg.pointcloud_topic = self.pointcloud_ns
+
             status_msg.navpose_msg = self.get_navpose_msg()
             status_msg.clip_enabled = self.node_if.get_param(self.node_if_prefix +  'clip_enabled', self.DEFAULT_CONTROLS_DICT['clip_enabled'])
             status_msg.clip_options = self.clip_options
@@ -1071,12 +1078,12 @@ class PointcloudIF(DataProductIF):
         found_topics = self.active_topics
         for topic in found_topics:
             if image_ns == topic:
-                self.status_msg.image_topic = image_ns
+                self.image_ns = image_ns
                 #self.msg_if.pub_debug("Found depth map topic: " + str(topic) , throttle_s = 5)
             if depth_map_ns == topic:
-                self.status_msg.depth_map_topic = depth_map_ns
+                self.depth_map_ns = depth_map_ns
             if pointcloud_ns == topic:
-                self.status_msg.pointcloud_topic = pointcloud_ns
+                self.pointcloud_ns = pointcloud_ns
 
         # Same once-a-second config save check as DepthMapIF._updaterCb
         if self.save_config_needed == True and self.node_if is not None:

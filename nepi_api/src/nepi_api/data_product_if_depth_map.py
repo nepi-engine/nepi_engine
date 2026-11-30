@@ -184,6 +184,9 @@ class DepthMapIF(DataProductIF):
     source_status_dict = None
     source_navpose_dict = None
 
+    image_ns = ''
+    depth_map_ns = ''
+    pointcloud_ns = ''
     def __init__(self, 
                 name = 'depth_map',
                 namespace = None,
@@ -432,6 +435,9 @@ class DepthMapIF(DataProductIF):
     ###############################
 
     def update_status_msg(self, status_msg):
+        status_msg.image_topic = self.image_ns
+        status_msg.depth_map_topic = self.depth_map_ns
+        status_msg.pointcloud_topic = self.pointcloud_ns
 
         status_msg.navpose_msg = self.get_navpose_msg()
            
@@ -730,34 +736,34 @@ class DepthMapIF(DataProductIF):
 
 
 
-            # if self.callback_dict.get('get_source_status_callback', None) is not None and  source_status_dict is None:
-            #         try:
-            #             source_status_dict = self.callback_dict['get_source_status_callback']()
-            #         except Exception as e:
-            #             self.msg_if.pub_debug("Failed to get_source_status_callback: " + str(e) , throttle_s = 5)
-            # if source_status_dict is None:
-            #     source_status_dict = dict()
-            # self.source_status_dict = source_status_dict
-            # width_deg = source_status_dict.get('width_deg', width_deg)
-            # height_deg = source_status_dict.get('height_deg', height_deg)
-            # if width_deg is not None and height_deg is not None:
-            #     self.set_width_deg(width_deg)
-            #     self.set_height_deg(height_deg)
-            # #self.msg_if.pub_warn("Got Updated width deg", data = [self.width_org,self.width_proc,self.width_deg], throttle_s = 5.0)
-            # self.source_navpose_topic = source_status_dict.get('navpose_topic', None)
-            # if source_navpose_dict is None:
-            #     source_navpose_dict = source_status_dict.get('navpose_msg', None)
+            if self.callback_dict.get('get_source_status_callback', None) is not None and  source_status_dict is None:
+                    try:
+                        source_status_dict = self.callback_dict['get_source_status_callback']()
+                    except Exception as e:
+                        self.msg_if.pub_debug("Failed to get_source_status_callback: " + str(e) , throttle_s = 5)
+            if source_status_dict is None:
+                source_status_dict = dict()
+            self.source_status_dict = source_status_dict
+            width_deg = source_status_dict.get('width_deg', width_deg)
+            height_deg = source_status_dict.get('height_deg', height_deg)
+            if width_deg is not None and height_deg is not None:
+                self.set_width_deg(width_deg)
+                self.set_height_deg(height_deg)
+            #self.msg_if.pub_warn("Got Updated width deg", data = [self.width_org,self.width_proc,self.width_deg], throttle_s = 5.0)
+            self.source_navpose_topic = source_status_dict.get('navpose_topic', None)
+            if source_navpose_dict is None:
+                source_navpose_dict = source_status_dict.get('navpose_msg', None)
                 
-            # if self.callback_dict.get('get_source_navpose_callback', None) is not None and  source_navpose_dict is None:
-            #         try:
-            #             source_navpose_dict = self.callback_dict['get_source_navpose_callback']()
-            #         except Exception as e:
-            #             self.msg_if.pub_debug("Failed to get_source_navpose_callback: " + str(e) , throttle_s = 5)
-            # if source_navpose_dict is not None:
-            #     self.source_navpose_dict = source_navpose_dict
-            #     navpose_dict = source_navpose_dict
-            # else:
-            #     navpose_dict = self.get_navpose_dict()
+            if self.callback_dict.get('get_source_navpose_callback', None) is not None and  source_navpose_dict is None:
+                    try:
+                        source_navpose_dict = self.callback_dict['get_source_navpose_callback']()
+                    except Exception as e:
+                        self.msg_if.pub_debug("Failed to get_source_navpose_callback: " + str(e) , throttle_s = 5)
+            if source_navpose_dict is not None:
+                self.source_navpose_dict = source_navpose_dict
+                navpose_dict = source_navpose_dict
+            else:
+                navpose_dict = self.get_navpose_dict()
 
 
 
@@ -819,7 +825,7 @@ class DepthMapIF(DataProductIF):
                 #         self.stabilize_disabled = False
                 #         self.stabilize_enabled = self.stabilize_enabled and self.caps_dict['has_stabilize']
                 # except:
-                #     self.msg_if.pub_debug("Failed to Adjust Depth Map: " + str(e) , throttle = 5)
+                #     self.msg_if.pub_warn("Failed to Adjust Depth Map: " + str(e) , throttle = 5)
 
                 try:
                     ros_img = nepi_img.cv2img_to_rosimg(adj_np_depth_map, encoding=encoding)
@@ -829,7 +835,7 @@ class DepthMapIF(DataProductIF):
                     self.publish_status()
                     self.node_if.publish_pub(self.node_if_prefix + 'data_pub', ros_img)
                 except Exception as e:
-                    self.msg_if.pub_debug("Failed to publish Depth Map: " + str(e) , throttle = 5)
+                    self.msg_if.pub_warn("Failed to publish Depth Map: " + str(e) , throttle = 5)
 
             process_time = round( (nepi_utils.get_time() - start_time) , 3)
             self.status_msg.process_time = process_time
@@ -969,12 +975,12 @@ class DepthMapIF(DataProductIF):
         found_topics = self.active_topics
         for topic in found_topics:
             if image_ns == topic:
-                self.status_msg.image_topic = image_ns
+                self.image_ns = image_ns
                 #self.msg_if.pub_debug("Found depth map topic: " + str(topic) , throttle_s = 5)
             if depth_map_ns == topic:
-                self.status_msg.depth_map_topic = depth_map_ns
+                self.depth_map_ns = depth_map_ns
             if pointcloud_ns == topic:
-                self.status_msg.pointcloud_topic = pointcloud_ns
+                self.pointcloud_ns = pointcloud_ns
 
         if self.save_config_needed == True and self.node_if is not None:
             self.save_config_needed = False
