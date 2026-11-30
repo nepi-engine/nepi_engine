@@ -2129,7 +2129,7 @@ class AiDetectorIF:
             navpose_dict = nepi_nav.transform_navpose_dict(navpose_dict,transform)
             navpose = nepi_nav.get_navpose_from_dict(navpose_dict)
             # self.msg_if.pub_warn("Got navpose dict", data = navpose_dict, throttle_s = 10)
-
+            # self.msg_if.pub_warn("Got navpose", data = navpose, throttle_s = 10)
             targets_msg_list = []
             for detect_dict in detect_dict_list:
 
@@ -2159,10 +2159,13 @@ class AiDetectorIF:
                 object_loc_x_ratio_from_center = float(object_loc_x_pix - img_dict['image_width']/2) / float(img_dict['image_width']/2)
                 vert_angle_deg = (object_loc_y_ratio_from_center * float(image_fov_vert/2))  + live_adjust_y_degs
                 horz_angle_deg = -1 * (object_loc_x_ratio_from_center * float(image_fov_horz/2))  - live_adjust_x_degs
+                #self.msg_if.pub_warn("Got target horz and vert", data =  [horz_angle_deg,vert_angle_deg], throttle_s = 10)
                 try:
                     [target_yaw_deg,target_pitch_deg] = nepi_utils.rotate_point(horz_angle_deg,vert_angle_deg,stabilize_rotate_deg + live_adjust_rotate_deg)
                 except:
                     [target_yaw_deg,target_pitch_deg] = [horz_angle_deg,vert_angle_deg]
+
+                #self.msg_if.pub_warn("Got target yaw and pitch", data =  [target_yaw_deg,target_pitch_deg], throttle_s = 10)
 
                 target_range_m = -999
                 if np_depth_map is not None:
@@ -2268,8 +2271,12 @@ class AiDetectorIF:
                         target_navpose['geoid_height_meters'] = navpose['geoid_height_meters']
 
                         target_navpose['roll_deg'] = navpose['roll_deg']
+
+                        #self.msg_if.pub_warn("Calc target pitch from", data =  [navpose['pitch_deg'], target_pitch_deg], throttle_s = 10)
                         target_navpose['pitch_deg'] = navpose['pitch_deg'] + target_pitch_deg
+                        #self.msg_if.pub_warn("Calc target yaw from", data =  [navpose['yaw_deg'], target_yaw_deg], throttle_s = 10)
                         target_navpose['yaw_deg'] = navpose['yaw_deg'] + target_yaw_deg
+                        # self.msg_if.pub_warn("Calc target yaw pitch dict", data = [target_navpose['pitch_deg'], target_navpose['yaw_deg']] , throttle_s = 10)
                         target_navpose['heading_deg'] = 0 
 
                         if target_range_m != -999:
@@ -2326,7 +2333,7 @@ class AiDetectorIF:
                         target_msg.depth_m = target_navpose['depth_m']
                         target_msg.depth_m_per_sec = target_navpose['depth_m_per_sec']
 
-
+                        self.msg_if.pub_warn("Calc target msg", data =  [navpose['pitch_deg'], target_pitch_deg], throttle_s = 10)
                         ########################
                         # Range, Bearing, Nav, and Pose Data ENU Reference Frame
 
@@ -2342,7 +2349,8 @@ class AiDetectorIF:
                         target_msg.azimuth_deg =  source_pan_deg + target_yaw_deg 
                         target_msg.elevation_deg =  source_tilt_deg + target_pitch_deg
                         
-    
+                        self.msg_if.pub_warn("Calc target yaw pitch msg", data = [target_msg.roll_deg, target_msg.yaw_deg] , throttle_s = 10)
+     
 
 
                         targets_msg_list.append(target_msg)
@@ -2390,6 +2398,7 @@ class AiDetectorIF:
 
             if source_topic in self.imgs_info_dict.keys():
                 try:
+                    #self.msg_if.pub_warn("Publishing Targets Msg", data = targets_msg , throttle_s = 10)
                     self.img_ifs_dict[source_topic]['pubs_if'].publish_pub('targets_pub',targets_msg)
                 except Exception as e:
                     self.msg_if.pub_warn("Failed to publish targets to source topic: " + str(e), throttle_s = 5)
