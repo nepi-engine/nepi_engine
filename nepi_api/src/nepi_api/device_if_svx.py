@@ -955,8 +955,11 @@ class DeviceSVXIF(DeviceIF):
                     speeds = []
                     for i in range(len(self.pos_history) - 1):
                         delta_time = self.pos_time_history[i+1] - self.pos_time_history[i]
-                        speed_now = (self.pos_history[i+1] - self.pos_history[i]) / delta_time
-                        speeds.append(speed_now)
+                        try:
+                            speed_now = (self.pos_history[i+1] - self.pos_history[i]) / delta_time
+                            speeds.append(speed_now)
+                        except:
+                            pass
                     self.speed_now = sum(speeds) / len(speeds)
                     #self.msg_if.pub_warn("Got Pos Speed: " + str(self.speed_now))
 

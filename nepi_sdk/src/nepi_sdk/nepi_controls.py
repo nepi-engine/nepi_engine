@@ -1082,7 +1082,7 @@ def reset_value(controls_dict, control_name):
   try:
     controls_dict[control_name]['value'] = controls_dict[control_name]['default']
   except (KeyError, TypeError) as e:
-    logger.log_warn("reset_value: left control '" + str(control_name) +
+    logger.log_warn("reset_value failed'" + str(control_name) +
                     "' unreset: " + type(e).__name__ + ": " + str(e))
   return controls_dict
 
@@ -1395,92 +1395,88 @@ def convert_controls_dict2msg(controls_dict, id = None, name = None, display_nam
   msgs_list = [] 
 
   try:
-    names = [name for name in controls_dict.keys() if name not in CONTROLS_META_KEYS]
+    control_names = [name for name in controls_dict.keys() if name not in CONTROLS_META_KEYS]
   except Exception as e:
-    logger.log_warn("update_status_msg: could not read control names from controls dict: " +
-                    type(e).__name__ + ": " + str(e))
-    names = []
-  for i, name in enumerate(names):
-    try:
-      control_dict = controls_dict[name]
-      control_type = control_dict['type']
-      if control_type in CONTROL_TYPES:
+    logger.log_warn("Update Control Status Failed: could not read control names from controls dict: " + str(e))
+    control_names = []
+  for i, control_name in enumerate(control_names):
+    control_dict = controls_dict[control_name]
+    if isinstance(control_dict,dict):
+      try:
+        
+        control_type = control_dict['type']
+        if control_type in CONTROL_TYPES:
 
-        # Convert value to a string list for the Control msg. The dict the
-        # device reads from is not this function's to edit.
-        msg_value = get_value_list(control_dict['value'])
+          # Convert value to a string list for the Control msg. The dict the
+          # device reads from is not this function's to edit.
+          msg_value = get_value_list(control_dict['value'])
 
-        if control_type in TRIGGER_TYPES:
-          # A Button holds the time it was last fired; the status reports seconds
-          # since, or -999 for never.
-          fired_at = 0
-          try:
-            fired_at = float(msg_value[0])
-          except Exception as e:
+          if control_type in TRIGGER_TYPES:
+            # A Button holds the time it was last fired; the status reports seconds
+            # since, or -999 for never.
             fired_at = 0
-          if fired_at <= 0:
-            msg_value = [str(-999)]
-          else:
-            msg_value = [str(nepi_utils.get_time() - fired_at)]
+            try:
+              fired_at = float(msg_value[0])
+            except Exception as e:
+              fired_at = 0
+            if fired_at <= 0:
+              msg_value = [str(-999)]
+            else:
+              msg_value = [str(nepi_utils.get_time() - fired_at)]
 
 
-        control_msg = Control()
+          control_msg = Control()
 
 
-        try:
-          control_msg.name = control_dict['name']
-          control_msg.description = control_dict['description']
-          control_msg.type = control_dict['type']
-          control_msg.param = control_dict['param']
-          control_msg.options = control_dict['options']
-          control_msg.round = control_dict['round']
+          try:
+            control_msg.name = control_dict['name']
+            control_msg.description = control_dict['description']
+            control_msg.type = control_dict['type']
+            control_msg.param = control_dict['param']
+            control_msg.options = control_dict['options']
+            control_msg.round = control_dict['round']
 
-          control_msg.min_bound = float(control_dict['min_bound'])
-          control_msg.max_bound = float(control_dict['max_bound'])
-          control_msg.delta_bound = float(control_dict['delta_bound'])
-          control_msg.dir_bound = float(control_dict['dir_bound'])
+            control_msg.min_bound = float(control_dict['min_bound'])
+            control_msg.max_bound = float(control_dict['max_bound'])
+            control_msg.delta_bound = float(control_dict['delta_bound'])
+            control_msg.dir_bound = float(control_dict['dir_bound'])
 
-          control_msg.value = control_dict['value']
-
-
-          control_msg.display_disabled = control_dict['display_disabled']
-          control_msg.display_hidden = control_dict['display_hidden']
-          control_msg.display_name = control_dict['display_name']
-          control_msg.display_options = control_dict['display_options']
-          control_msg.value_names = control_dict['value_names']
-          control_msg.display_round = control_dict['display_round']
-          control_msg.display_row = cleanDisplayRow(control_dict.get('display_row',False))
-          control_msg.display_bounds = control_dict['display_bounds']
-          control_msg.display_group = control_dict['display_group']
-          control_msg.display_width = control_dict['display_width']
-        except Exception as e:
-          logger.log_warn("Failed to convert dict to msg: " + str(e), throttle_s = 5, throttle_n = True)
+            control_msg.value = control_dict['value']
 
 
-        # control_dict['display_row'] = cleanDisplayRow(control_dict.get('display_row',False))
+            control_msg.display_disabled = control_dict['display_disabled']
+            control_msg.display_hidden = control_dict['display_hidden']
+            control_msg.display_name = control_dict['display_name']
+            control_msg.display_options = control_dict['display_options']
+            control_msg.value_names = control_dict['value_names']
+            control_msg.display_round = control_dict['display_round']
+            control_msg.display_row = cleanDisplayRow(control_dict.get('display_row',False))
+            control_msg.display_bounds = control_dict['display_bounds']
+            control_msg.display_group = control_dict['display_group']
+            control_msg.display_width = control_dict['display_width']
+          except Exception as e:
+            logger.log_warn("Failed to convert dict to msg: " + str(e), throttle_s = 5, throttle_n = True)
 
-        # msg_type = 'nepi_interfaces/Control'
-        # control_msg = nepi_sdk.convert_dict2msg(msg_type,control_dict,Control(),controls_name)
+
+          # control_dict['display_row'] = cleanDisplayRow(control_dict.get('display_row',False))
+
+          # msg_type = 'nepi_interfaces/Control'
+          # control_msg = nepi_sdk.convert_dict2msg(msg_type,control_dict,Control(),controls_name)
 
 
-        if control_msg is not None:
-          names_list.append(name)
-          msgs_list.append(control_msg)
-      else:
-        # Same fall-through as create_controls_dict: a control that made
-        # it into the dict but carries a type this list does not know is simply
-        # left out of the status message, so the RUI never sees it.
-        logger.log_warn("update_status_msg: left control '" + str(name) +
-                        "' of declared type '" + str(control_type) +
-                        "' out of the status message: type is not one of " + str(CONTROL_TYPES),
-                        throttle_s = 5)
-    except Exception as e:
-      # A failure here drops the control from the published status. Throttled,
-      # unlike create_controls_dict: this runs on every status publish, not once
-      # at registration.
-      logger.log_warn("update_status_msg: left control '" + str(name) +
-                      "' out of the status message: " +
-                      type(e).__name__ + ": " + str(e), throttle_s = 5, throttle_n = True)
+          if control_msg is not None:
+            names_list.append(control_name)
+            msgs_list.append(control_msg)
+        else:
+          # Same fall-through as create_controls_dict: a control that made
+          # it into the dict but carries a type this list does not know is simply
+          # left out of the status message, so the RUI never sees it.
+          logger.log_warn("Update Control Status Failed: invalid type", data = control_dict, throttle_s = 5)
+      except Exception as e:
+        # A failure here drops the control from the published status. Throttled,
+        # unlike create_controls_dict: this runs on every status publish, not once
+        # at registration.
+        logger.log_warn("Update Control Status Failed", data = [e,control_dict], throttle_s = 5)
   status_msg.controls_name_list = names_list
   status_msg.controls_msg_list = msgs_list
   return status_msg

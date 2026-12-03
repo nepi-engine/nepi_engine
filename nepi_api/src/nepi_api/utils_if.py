@@ -760,10 +760,14 @@ class ControlsIF(NodeIF):
         self.save_params_dict()
 
     def add_controls(self, init_controls_dict):
-        add_controls_dict = nepi_controls.create_controls_dict(init_controls_dict,
-                             id = self.controls_dict['controls_id'], name = self.controls_dict['controls_name'],
-                             display_name = self.controls_dict['controls_display_name'], description = self.controls_dict['controls_description'])
-        self.controls_dict.update(add_controls_dict)
+        
+        try:
+            add_controls_dict = nepi_controls.create_controls_dict(init_controls_dict,
+                                id = self.controls_dict['controls_id'], name = self.controls_dict['controls_name'],
+                                display_name = self.controls_dict['controls_display_name'], description = self.controls_dict['controls_description'])
+            self.controls_dict.update(add_controls_dict)
+        except Exception as e:
+            self.msg_if.pub_debug('Failed to add Controls Dict', data = [e,self.controls_dict])
         self.publish_status()
         self.save_params_dict()
 

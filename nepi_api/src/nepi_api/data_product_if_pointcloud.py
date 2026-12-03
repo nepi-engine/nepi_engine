@@ -195,7 +195,15 @@ class PointcloudIF(DataProductIF):
 
     voxel = [0,0,0]
 
+    width_deg = 100
+    height_deg = 70
 
+    source_status_dict = None
+    source_navpose_dict = None
+
+    image_ns = ''
+    depth_map_ns = ''
+    pointcloud_ns = ''
     def __init__(self, 
                 name = 'pointcloud',
                 namespace = None,
@@ -298,7 +306,14 @@ class PointcloudIF(DataProductIF):
        
         # Params Config Dict ####################
         update_params_dict = {
-
+            'width_deg': {
+                'namespace': self.namespace,
+                'factory_val': self.width_deg
+            },
+            'height_deg': {
+                'namespace': self.namespace,
+                'factory_val': self.height_deg
+            },
             'render_enable': {
                 'name': 'render_enable',
                 'namespace': self.namespace,
@@ -594,6 +609,10 @@ class PointcloudIF(DataProductIF):
     def update_status_msg(self, status_msg):
 
         if self.node_if is not None:
+            status_msg.image_topic = self.image_ns
+            status_msg.depth_map_topic = self.depth_map_ns
+            status_msg.pointcloud_topic = self.pointcloud_ns
+
             status_msg.navpose_msg = self.get_navpose_msg()
             status_msg.clip_enabled = self.node_if.get_param(self.node_if_prefix +  'clip_enabled', self.DEFAULT_CONTROLS_DICT['clip_enabled'])
             status_msg.clip_options = self.clip_options
@@ -637,6 +656,35 @@ class PointcloudIF(DataProductIF):
         return status_msg
 
 
+    def init(self, do_updates = False):
+        """Initialize or re-initialize depth map interface state and publish status.
+
+        Args:
+            do_updates (bool, optional): Reserved for future use. Defaults to False.
+        """
+        if self.node_if is not None:
+            self.width_deg  = self.node_if.get_param(self.node_if_prefix +  'width_deg',100)
+            self.height_deg  = self.node_if.get_param(self.node_if_prefix +  'height_deg',70)
+        if do_updates == True:
+            pass
+        self.publish_status()
+
+    def reset(self):
+        """Reset the depth map interface to its initialized state."""
+        if self.node_if is not None and self.node_if_shared == False:
+            self.msg_if.pub_debug("Reseting params" )
+            self.node_if.reset_params()
+            nepi_sdk.sleep(1)     
+        self.init(do_updates = True)
+
+
+    def factory_reset(self):
+        """Reset the depth map interface to factory defaults."""
+        if self.node_if is not None and self.node_if_shared == False:
+            self.msg_if.pub_debug("Factory resetting params" )
+            self.node_if.factory_reset_params()
+            nepi_sdk.sleep(1) 
+        self.init(do_updates = True)
     
     ###############################
     # Class Setup Methods
@@ -735,6 +783,67 @@ class PointcloudIF(DataProductIF):
     # Class Public Methods
     ###############################
 
+    def setWidthDegCb(self, msg):
+        #self.msg_if.pub_info("Recived Width Deg update message: " + str(msg))
+        width_deg = int(float(msg.data + 0.1))
+        self.set_width_deg(width_deg)
+
+    def set_width_deg(self,width_deg):
+        if width_deg > 10:
+            width_deg = round(width_deg, 2)
+            if width_deg != self.width_deg:
+                self.width_deg = width_deg
+                self.publish_status() # Updated inline here   
+                if self.node_if is not None:
+                    self.node_if.set_param(self.node_if_prefix + 'width_deg', width_deg)
+        return self.width_deg
+
+    def set_width_deg_current(self,width_deg):
+        if width_deg > 10:
+            width_deg = round(width_deg, 2)
+            if width_deg != self.width_deg:
+                self.width_deg = width_deg
+                self.publish_status() # Updated inline here   
+                if self.node_if is not None:
+                    self.node_if.set_param(self.node_if_prefix + 'width_deg', width_deg)
+        return self.width_deg
+
+    def get_width_deg(self):
+        return int(float(self.width_deg))
+
+    def get_width_deg_current(self):
+        return int(float(self.width_deg)) 
+
+    def setHeightDegCb(self, msg):
+        #self.msg_if.pub_info("Recived Height Deg update message: " + str(msg))
+        height_deg = int(float(msg.data + 0.1))
+        self.set_height_deg(height_deg)
+
+    def set_height_deg(self,height_deg):
+        if height_deg > 10:
+            height_deg = round(height_deg, 2)
+            if height_deg != self.height_deg:
+                self.height_deg = height_deg
+                self.publish_status() # Updated inline here   
+                if self.node_if is not None:
+                    self.node_if.set_param(self.node_if_prefix + 'height_deg', height_deg)
+        return self.height_deg
+
+    def set_height_deg_current(self,height_deg):
+        if height_deg > 10:
+            height_deg = round(height_deg, 2)
+            if height_deg != self.height_deg:
+                self.height_deg = height_deg
+                self.publish_status() # Updated inline here   
+                if self.node_if is not None:
+                    self.node_if.set_param(self.node_if_prefix + 'height_deg', height_deg)
+        return self.height_deg
+
+    def get_height_deg(self):
+        return int(float(self.height_deg))
+
+    def get_height_deg_current(self):
+        return int(float(self.height_deg)) 
 
     def _setVoxelCb(self,msg):
         self.msg_if.pub_debug("Received set voxel message: " + str(msg) )
@@ -744,14 +853,19 @@ class PointcloudIF(DataProductIF):
 
     def publish_o3d_pc(self,o3d_pc,
                         timestamp = None,
-                        width_deg = 100,
-                        height_deg = 70,
+                        width_deg = None,
+                        height_deg = None,
                         min_range_m = None,
                         max_range_m = None,
                         process_data = True,
                         pub_twice = False,
                         frame_id = 'sensor',
-                        add_pubs = []):
+                        add_pubs = [],
+                        source_status_dict = None,
+                        source_navpose_dict = None,
+                        pre_process_callback = None,
+                        post_process_callback = None
+                        ):
         """Publish an Open3D pointcloud as a ROS PointCloud2 message.
 
         Also forwards the pointcloud to the PointcloudImageIF for image generatio
@@ -794,17 +908,55 @@ class PointcloudIF(DataProductIF):
                 self.msg_if.pub_debug("Can't publish None image" )
                 return False
 
+
+            if self.callback_dict.get('get_source_status_callback', None) is not None and  source_status_dict is None:
+                    try:
+                        source_status_dict = self.callback_dict['get_source_status_callback']()
+                    except Exception as e:
+                        self.msg_if.pub_debug("Failed to get_source_status_callback: " + str(e) , throttle_s = 5)
+            if source_status_dict is None:
+                source_status_dict = dict()
+            self.source_status_dict = source_status_dict
+            width_deg = source_status_dict.get('width_deg', width_deg)
+            height_deg = source_status_dict.get('height_deg', height_deg)
+            if width_deg is not None and height_deg is not None:
+                self.set_width_deg(width_deg)
+                self.set_height_deg(height_deg)
+            #self.msg_if.pub_warn("Got Updated width deg", data = [self.width_org,self.width_proc,self.width_deg], throttle_s = 5.0)
+            self.source_navpose_topic = source_status_dict.get('navpose_topic', None)
+            if source_navpose_dict is None:
+                source_navpose_dict = source_status_dict.get('navpose_msg', None)
+                
+            if self.callback_dict.get('get_source_navpose_callback', None) is not None and  source_navpose_dict is None:
+                    try:
+                        source_navpose_dict = self.callback_dict['get_source_navpose_callback']()
+                    except Exception as e:
+                        self.msg_if.pub_debug("Failed to get_source_navpose_callback: " + str(e) , throttle_s = 5)
+            if source_navpose_dict is not None:
+                self.source_navpose_dict = source_navpose_dict
+                navpose_dict = source_navpose_dict
+            else:
+                navpose_dict = self.get_navpose_dict()
+
+
+
+            #self.msg_if.pub_debug("Got timestamp: " + str(timestamp) )
             if timestamp == None:
-                timestamp = nepi_utils.get_time()
+                timestamp = source_status_dict.get('timestamp',nepi_utils.get_time())
             else:
                 timestamp = nepi_sdk.sec_from_timestamp(timestamp)
+            #self.msg_if.pub_debug("Using timestamp: " + str(timestamp) )
 
             self.status_msg.has_rgb = o3d_pc.has_colors()
             self.status_msg.has_intensity = False # Need to add
             #self.status_msg.point_count = o3d_pc.point["colors"].shape[0]
 
-            self.status_msg.width_deg = width_deg
-            self.status_msg.height_deg = height_deg
+
+            if width_deg is not None and height_deg is not None:
+                self.set_width_deg(width_deg)
+                self.set_height_deg(height_deg)
+            self.status_msg.width_deg = self.width_deg
+            self.status_msg.height_deg = self.height_deg
 
             if (min_range_m is not None and max_range_m is not None):
                 self._updateRangesM(min_range_m,max_range_m)
@@ -926,12 +1078,12 @@ class PointcloudIF(DataProductIF):
         found_topics = self.active_topics
         for topic in found_topics:
             if image_ns == topic:
-                self.status_msg.image_topic = image_ns
+                self.image_ns = image_ns
                 #self.msg_if.pub_debug("Found depth map topic: " + str(topic) , throttle_s = 5)
             if depth_map_ns == topic:
-                self.status_msg.depth_map_topic = depth_map_ns
+                self.depth_map_ns = depth_map_ns
             if pointcloud_ns == topic:
-                self.status_msg.pointcloud_topic = pointcloud_ns
+                self.pointcloud_ns = pointcloud_ns
 
         # Same once-a-second config save check as DepthMapIF._updaterCb
         if self.save_config_needed == True and self.node_if is not None:
@@ -1377,8 +1529,8 @@ class PointcloudImageIF(BaseImageIF):
     ###############################
 
     def publish_pointcloud_img(self,o3d_pc,
-                            width_deg = 100,
-                            height_deg = 70,
+                            width_deg = None,
+                            height_deg = None,
                             render_dict = None,
                             min_range_m = None,
                             max_range_m = None,

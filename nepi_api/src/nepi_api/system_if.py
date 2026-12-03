@@ -648,7 +648,7 @@ class NavPoseIF(NodeIF):
             if np_dict.get('has_pan_tilt', False) == False:
                 tnp_dict = nepi_nav.transform_navpose_dict(np_dict, transform_dict)
             else:
-                tnp_dict = nepi_nav.transform_navpose_dict(np_dict, None, pt_transform_dict = transform_dict)
+                tnp_dict = nepi_nav.transform_pt_navpose_dict(np_dict, transform_dict = None, pt_transform_dict = transform_dict)
             if tnp_dict is None:
                 self.msg_if.pub_debug("Failed to tranform navpose dict" , throttle_s = 30)
             else:
@@ -907,7 +907,7 @@ class SettingsIF(NodeIF):
     setSettingFunction = None
     callback_arg = None
 
-    settings_dict = dict()
+    settings_if_dict = dict()
     settings_status_msg = None
 
     settings_name = 'settings'
@@ -959,16 +959,8 @@ class SettingsIF(NodeIF):
         # Build the settings dict. The factory and default tiers come from the
         # device's factory settings (or a cap setting's own declared default);
         # the set tier is seeded from whatever the device currently reports.
-
-        if self.callback_arg is None:
-            settings_dict = self.getSettingsFunction()
-        else:
-            settings_dict = self.getSettingsFunction(self.callback_arg)
-
-        if settings_dict is not None:
-            self.settings_dict = settings_dict
-            #self.msg_if.pub_debug("Get Settings function returned Settings Dict: " + str(settings_dict) )
-
+        self.settings_if_dict = self.getSettingsDict()
+      
 
         ##############################  
         # Setup NodeIF Updates
@@ -1113,6 +1105,7 @@ class SettingsIF(NodeIF):
     # NodeIF Class Override Methods
     ###############################
 
+
     def update_status_msg(self, status_msg):
 
         """Build and publish the settings SettingsStatus message.
@@ -1139,19 +1132,18 @@ class SettingsIF(NodeIF):
             do_updates (bool, optional): If True, apply all stored settings to the
                 hardware after loading. Defaults to True.
         """
-        settings_params_dict = nepi_controls.get_params_dict(self.settings_dict)
+        settings_params_dict = nepi_controls.get_params_dict(self.settings_if_dict)
         if self.node_if is not None and self.save_params == True:
             settings_params_dict = self.get_param('settings')            
-        #self.msg_if.pub_debug("Init start settings params: " + str(settings_params_dict) )
+        #self.msg_if.pub_warn("INIT SETTINGS PARAMS", data = settings_params_dict, color = 'BLUE' )
 
-        if self.callback_arg is None:
-            init_settings_dict = self.getSettingsFunction()
-        else:
-            init_settings_dict = self.getSettingsFunction(self.callback_arg)
 
-        #self.msg_if.pub_debug("Init start settings dict: " + str(init_settings_dict) )
-        if type(init_settings_dict) == dict:
-            if type(settings_params_dict) == dict:
+        init_settings_dict = self.getSettingsDict()
+        
+
+        #self.msg_if.pub_warn("INIT CURRENT SETTINGS", data = nepi_controls.get_values_dict(init_settings_dict), color = 'GREEN' )
+        if isinstance(init_settings_dict,dict):
+            if isinstance(settings_params_dict,dict):
                 for setting_name in settings_params_dict.keys():
                     if setting_name in init_settings_dict.keys():
                         setting_value = settings_params_dict[setting_name]
@@ -1162,43 +1154,46 @@ class SettingsIF(NodeIF):
         else:
             init_settings_dict = dict()
 
-        self.settings_dict = init_settings_dict
+        self.settings_if_dict = init_settings_dict
 
-
-        #self.msg_if.pub_debug("Init update settings dict: " + str(init_settings_dict) )
 
         if do_updates == True:
-            settings_dict = self.getSettingsDict()
-            for setting_name in settings_dict.keys():
-                setting_value = nepi_controls.get_value(settings_dict, setting_name)
-                try:
-                    if self.callback_arg is None:
-                        [success, msg, settings_dict] = self.setSettingFunction(setting_name, setting_value)
-                    else:
-                        [success, msg, settings_dict] = self.setSettingFunction(setting_name, setting_value, self.callback_arg)
-                    if settings_dict is not None:
-                        self.settings_dict = settings_dict
-                        #self.msg_if.pub_debug("Init Got Settings update: " + str(settings_dict[setting_name]) )
-                    else:
-                        self.msg_if.pub_debug("Init Settings update function returned None Settings Dict" )
-
-                except Exception as e:
-                    self.msg_if.pub_debug("Init setSettingFunction callback failed: " + str(e) )
-                    success = False
-                    msg = str(e)
+            current_dict = self.getSettingsDict()
+            #self.msg_if.pub_warn("INIT CURRENT VALUES", data = nepi_controls.get_values_dict(current_dict), color = 'GREEN' )
+            for setting_name in self.settings_if_dict.keys():
+                setting_value = nepi_controls.get_value(self.settings_if_dict, setting_name)
+                current_value = nepi_controls.get_value(current_dict, setting_name)
+                #self.msg_if.pub_warn("Init Checking Setting : " + str([setting_name,current_value,setting_value]) )
+                if setting_value != current_value:
+                    self.msg_if.pub_warn("Init Udating Setting : " + str([setting_name,current_value,setting_value]) )
+                    try:
+                        if self.callback_arg is None:
+                            [success, msg, settings_dict] = self.setSettingFunction(setting_name, setting_value)
+                        else:
+                            [success, msg, settings_dict] = self.setSettingFunction(setting_name, setting_value, self.callback_arg)
+                        if success == False:
+                            self.msg_if.pub_warn("Init Update Setting Failed: " + str([setting_name,setting_value,msg]) )
+                        if settings_dict is not None:
+                            self.settings_if_dict = copy.deepcopy(settings_dict)
+                    except Exception as e:
+                        self.msg_if.pub_warn("Init setSettingFunction callback failed: " + str(e) )
+                        success = False
+                        msg = str(e)
+            
             self.save_params_dict()
-            init_settings_values_dict = nepi_controls.get_values_dict(self.settings_dict)
-            self.msg_if.pub_debug("Init Settings Complete: " + str(init_settings_values_dict) )
+            init_settings_values_dict = nepi_controls.get_values_dict(self.settings_if_dict)
+            self.msg_if.pub_debug("INIT SETTINGS COMPLETE", data = init_settings_values_dict )
         self.publish_status()
+
 
     def _initCb(self, do_updates = False):
         self.init(do_updates = do_updates)
 
     def resetCb(self, do_updates = True):
-        self.settings_dict = nepi_controls.reset_values(self.settings_dict)
+        self.settings_if_dict = nepi_controls.reset_values(self.settings_if_dict)
 
     def factoryResetCb(self, do_updates = True):
-        self.settings_dict = nepi_controls.reset_values(self.settings_dict)
+        self.settings_if_dict = nepi_controls.reset_values(self.settings_if_dict)
 
     ###############################
     # Class Public Methods
@@ -1249,7 +1244,7 @@ class SettingsIF(NodeIF):
         if nepi_controls.get_clean_value(settings_dict, setting_name, setting_value) is None:
             self.msg_if.pub_debug("Setting update rejected as invalid: " + str([setting_name, setting_value, index]) )
 
-        current_value = nepi_controls.get_value(self.settings_dict, setting_name)
+        current_value = nepi_controls.get_value(self.settings_if_dict, setting_name)
         if current_value == setting_value:
             #self.msg_if.pub_debug("Setting allready set: " + str([current_value, setting_value]) )
             return True
@@ -1265,10 +1260,10 @@ class SettingsIF(NodeIF):
             success = False
             msg = str(e)
         if settings_dict is not None:
-            self.settings_dict = settings_dict
+            self.settings_if_dict = copy.deepcopy(settings_dict)
         else:
             self.msg_if.pub_debug("Setting update function returned None Settings Dict" )
-        #self.msg_if.pub_debug("setSettingFunction returned: " + str(self.settings_dict) )
+        #self.msg_if.pub_debug("setSettingFunction returned: " + str(self.settings_if_dict) )
  
         self.publish_status()
         if success == True:
@@ -1290,11 +1285,17 @@ class SettingsIF(NodeIF):
 
 
     def getSettingsDict(self):
-        return copy.deepcopy(self.settings_dict)
+        settings_dict = dict()
+        if self.getSettingsFunction is not None:
+            if self.callback_arg is None:
+                settings_dict = self.getSettingsFunction()
+            else:
+                settings_dict = self.getSettingsFunction(self.callback_arg)
+        return copy.deepcopy(settings_dict)
 
 
     def save_params_dict(self):
-        settings_dict = copy.deepcopy(self.settings_dict)
+        settings_dict = copy.deepcopy(self.settings_if_dict)
         params_dict = nepi_controls.get_params_dict(settings_dict)
         if self.node_if is not None and self.save_params == True and settings_dict is not None:
             self.set_value('settings', params_dict)
@@ -1306,7 +1307,7 @@ class SettingsIF(NodeIF):
     def _updateSettingCb(self,msg):
             #self.msg_if.pub_debug("Received setting update msg: " + str(msg) )
             setting_name = msg.name
-            settings_dict = copy.deepcopy(self.settings_dict)
+            settings_dict = copy.deepcopy(self.settings_if_dict)
             cur_value = nepi_controls.get_value(settings_dict, setting_name )
             settings_dict = nepi_controls.apply_update_msg(settings_dict, msg)
             setting_value = nepi_controls.get_value(settings_dict, setting_name )
@@ -2295,22 +2296,22 @@ class SaveDataIF(NodeIF):
                 should_save = self.data_product_should_save(data_product)
                 snapshot_enabled = self.data_product_snapshot_enabled(data_product)
                 # Save data if enabled
-                self.msg_if.pub_debug("******" , throttle_s = -1)
+                #self.msg_if.pub_debug("******" , throttle_s = -1)
                 save_check = [should_save, snapshot_enabled, save_check]
-                self.msg_if.pub_debug("Checking save checks: " + data_product + " " + str(save_check)  , throttle_s = -1)
+                #self.msg_if.pub_debug("Checking save checks: " + data_product + " " + str(save_check)  , throttle_s = -1)
                 if (should_save or snapshot_enabled or save_check == False):
                     if self.filename_dict['use_utc_tz'] == False:
                         timezone = self.timezone
                     else:
                         timezone = 'UTC'
-                    self.msg_if.pub_debug("Saving Data with Timezone: " + str(timezone)  , throttle_s = -1)
+                    #self.msg_if.pub_debug("Saving Data with Timezone: " + str(timezone)  , throttle_s = -1)
                     if should_save == False:
                         filename = None
                     filename = self.read_write_if.write_data_file(self.save_path, data, data_product, timezone = timezone, timestamp = timestamp, filename = filename, key_name = key_name)
                     self.data_product_snapshot_reset(data_product)
                     self.save_rate_dict[data_product][1] = nepi_utils.get_time()
-                self.msg_if.pub_debug("Finished Checking save data: " + data_product  , throttle_s = -1)
-                self.msg_if.pub_debug("******" , throttle_s = -1)
+                #self.msg_if.pub_debug("Finished Checking save data: " + data_product  , throttle_s = -1)
+                #self.msg_if.pub_debug("******" , throttle_s = -1)
                 return filename
 
 
@@ -2940,6 +2941,7 @@ class TransformIF(NodeIF):
         transform_dict = copy.deepcopy(self.transform_dict)
         transform_msg = nepi_nav.convert_transform_dict2msg(transform_dict)
         if self.node_if is not None:
+            #self.msg_if.pub_warn("Publishing Transform Msg", data = [transform_msg], throttle_s = 5.0)
             self.publish_msg( 'transform_pub',transform_msg)
 
 
@@ -2982,7 +2984,7 @@ class TransformIF(NodeIF):
 
 
     def _setFrame3dTransformCb(self, msg):
-        self.msg_if.pub_warn("Received Frame Transform update message: " + str(msg) )
+        #self.msg_if.pub_warn("Received Frame Transform update message: " + str(msg) )
         transform_msg = msg
         transform_dict = copy.deepcopy(self.transform_dict)
 

@@ -178,6 +178,15 @@ class DepthMapIF(DataProductIF):
     live_adjustments_disabled = False
     aspect_adjustment_disabled = False
 
+    width_deg = 100
+    height_deg =  70
+
+    source_status_dict = None
+    source_navpose_dict = None
+
+    image_ns = ''
+    depth_map_ns = ''
+    pointcloud_ns = ''
     def __init__(self, 
                 name = 'depth_map',
                 namespace = None,
@@ -281,7 +290,16 @@ class DepthMapIF(DataProductIF):
         # Add Services
         #######################
        
-        params_dict = {}
+        params_dict = {
+            'width_deg': {
+                'namespace': self.namespace,
+                'factory_val': self.width_deg
+            },
+            'height_deg': {
+                'namespace': self.namespace,
+                'factory_val': self.height_deg
+            },
+        }
         self.add_params(params_dict)
 
         #######################
@@ -385,8 +403,8 @@ class DepthMapIF(DataProductIF):
                         perspective = self.perspective,
                         init_overlay_text_list = init_overlay_text_list,
                         options_dict = options_dict,
-                        callback_dict = callback_dict,
                         caps_dict = caps_dict,
+                        callback_dict = callback_dict,
                         live_adjustments_disabled = self.live_adjustments_disabled,
                         aspect_adjustment_disabled = self.aspect_adjustment_disabled,
                         msg_if = self.msg_if,
@@ -417,6 +435,9 @@ class DepthMapIF(DataProductIF):
     ###############################
 
     def update_status_msg(self, status_msg):
+        status_msg.image_topic = self.image_ns
+        status_msg.depth_map_topic = self.depth_map_ns
+        status_msg.pointcloud_topic = self.pointcloud_ns
 
         status_msg.navpose_msg = self.get_navpose_msg()
            
@@ -573,14 +594,105 @@ class DepthMapIF(DataProductIF):
         """
         self.status_msg.img_pub_enabled = enabled
 
+
+
+    def setWidthDegCb(self, msg):
+        #self.msg_if.pub_info("Recived Width Deg update message: " + str(msg))
+        width_deg = int(float(msg.data + 0.1))
+        self.set_width_deg(width_deg)
+
+    def set_width_deg(self,width_deg):
+        if width_deg > 10:
+            width_deg = self.image_if.set_width_deg(width_deg)
+            if self.image_if is not None:
+                width_deg = width_deg
+            else:
+                width_deg = round( width_deg, 2)
+            if width_deg != self.width_deg:
+                self.width_deg = width_deg
+                self.publish_status() # Updated inline here   
+                if self.node_if is not None:
+                    self.node_if.set_param(self.node_if_prefix + 'width_deg', width_deg)    
+        return self.width_deg 
+
+    def set_width_deg(self,width_deg):
+        if width_deg > 10:
+            
+            if self.image_if is not None:
+                width_deg = self.image_if.set_width_deg_current(width_deg)
+            else:
+                width_deg = round( width_deg * self.width_org / self.width_proc, 2)
+            if width_deg != self.width_deg:
+                self.width_deg = width_deg
+                self.publish_status() # Updated inline here   
+                if self.node_if is not None:
+                    self.node_if.set_param(self.node_if_prefix + 'width_deg', width_deg)    
+        return self.width_deg 
+
+    def get_width_deg(self):
+        width_deg = self.width_deg
+        if self.image_if is not None:
+            width_deg = self.image_if.get_width_deg()
+        return int(float(width_deg))
+
+    def get_width_deg_current(self):
+        width_deg = self.width_deg
+        if self.image_if is not None:
+            width_deg = self.image_if.get_width_deg_current()
+        return int(float(width_deg)) 
+
+    def set_height_deg(self,height_deg):
+        if height_deg > 10:
+            height_deg = self.image_if.set_height_deg(height_deg)
+            if self.image_if is not None:
+                height_deg = height_deg
+            else:
+                height_deg = round( height_deg, 2)
+            if height_deg != self.height_deg:
+                self.height_deg = height_deg
+                self.publish_status() # Updated inline here   
+                if self.node_if is not None:
+                    self.node_if.set_param(self.node_if_prefix + 'height_deg', height_deg)    
+        return self.width_deg 
+
+    def set_height_deg(self,height_deg):
+        if height_deg > 10:
+            
+            if self.image_if is not None:
+                height_deg = self.image_if.set_height_deg_current(height_deg)
+            else:
+                height_deg = round( height_deg * self.height_org / self.height_proc, 2)
+            if height_deg != self.height_deg:
+                self.height_deg = height_deg
+                self.publish_status() # Updated inline here   
+                if self.node_if is not None:
+                    self.node_if.set_param(self.node_if_prefix + 'height_deg', height_deg)    
+        return self.width_deg 
+    
+    def get_height_deg(self):
+        height_deg = self.height_deg
+        if self.image_if is not None:
+            height_deg = self.image_if.get_height_deg()
+        return int(float(height_deg))
+
+    def get_height_deg_current(self):
+        height_deg = self.height_deg
+        if self.image_if is not None:
+            height_deg = self.image_if.get_height_deg_current()
+        return int(float(height_deg)) 
+
     def publish_np_depth_map(self, np_depth_map,
                             encoding = '32FC1',
-                            width_deg = 100,
-                            height_deg = 70,
+                            width_deg = None,
+                            height_deg = None,
                              min_range_m = 0,
                              max_range_m = 100,
                              timestamp = None,
-                             pub_twice = False
+                             pub_twice = False,
+                            source_status_dict = None,
+                            source_navpose_dict = None,
+                            pre_process_callback = None,
+                            post_process_callback = None
                             ):
         """Publish a NumPy depth map array as a ROS Image message.
 
@@ -622,13 +734,49 @@ class DepthMapIF(DataProductIF):
                 return np_depth_map
 
 
-            self.status_msg.encoding = encoding
 
+
+            if self.callback_dict.get('get_source_status_callback', None) is not None and  source_status_dict is None:
+                    try:
+                        source_status_dict = self.callback_dict['get_source_status_callback']()
+                    except Exception as e:
+                        self.msg_if.pub_debug("Failed to get_source_status_callback: " + str(e) , throttle_s = 5)
+            if source_status_dict is None:
+                source_status_dict = dict()
+            self.source_status_dict = source_status_dict
+            width_deg = source_status_dict.get('width_deg', width_deg)
+            height_deg = source_status_dict.get('height_deg', height_deg)
+            if width_deg is not None and height_deg is not None:
+                self.set_width_deg(width_deg)
+                self.set_height_deg(height_deg)
+            #self.msg_if.pub_warn("Got Updated width deg", data = [self.width_org,self.width_proc,self.width_deg], throttle_s = 5.0)
+            self.source_navpose_topic = source_status_dict.get('navpose_topic', None)
+            if source_navpose_dict is None:
+                source_navpose_dict = source_status_dict.get('navpose_msg', None)
+                
+            if self.callback_dict.get('get_source_navpose_callback', None) is not None and  source_navpose_dict is None:
+                    try:
+                        source_navpose_dict = self.callback_dict['get_source_navpose_callback']()
+                    except Exception as e:
+                        self.msg_if.pub_debug("Failed to get_source_navpose_callback: " + str(e) , throttle_s = 5)
+            if source_navpose_dict is not None:
+                self.source_navpose_dict = source_navpose_dict
+                navpose_dict = source_navpose_dict
+            else:
+                navpose_dict = self.get_navpose_dict()
+
+
+
+            #self.msg_if.pub_debug("Got timestamp: " + str(timestamp) )
             if timestamp == None:
-                timestamp = nepi_utils.get_time()
+                timestamp = source_status_dict.get('timestamp',nepi_utils.get_time())
             else:
                 timestamp = nepi_sdk.sec_from_timestamp(timestamp)
+            #self.msg_if.pub_debug("Using timestamp: " + str(timestamp) )
 
+
+            self.encoding = encoding
+            self.status_msg.encoding = encoding
 
             current_time = nepi_utils.get_time()
             latency = (current_time - timestamp)
@@ -645,8 +793,13 @@ class DepthMapIF(DataProductIF):
             self.status_msg.width_px = width
             self.status_msg.height_px = height
 
-            self.status_msg.width_deg = width_deg
-            self.status_msg.height_deg = height_deg
+
+            if width_deg is not None and height_deg is not None:
+                self.set_width_deg(width_deg)
+                self.set_height_deg(height_deg)
+
+            self.status_msg.width_deg = self.width_deg
+            self.status_msg.height_deg = self.height_deg
             #self.msg_if.pub_debug('Pub Depth Got Min Max Depths: ' + str([min_range_m, max_range_m]) )
             if (min_range_m is not None and max_range_m is not None):
                 self._updateRangesM(min_range_m,max_range_m)
@@ -657,17 +810,32 @@ class DepthMapIF(DataProductIF):
 
             self.status_msg.publishing = True
 
-            if self.node_if is not None and self.needs_data == True:
+            if self.node_if is not None and self.needs_data == True and np_depth_map is not None:
                 #Convert to ros Image message
+                adj_np_depth_map = copy.deepcopy(np_depth_map)
+                # try:
+                #     adj_np_depth_map = self.image_if._liveAdjust(adj_np_depth_map) 
+                #     is_stabilized = source_status_dict.get('stabilize_enabled', False)
+                #     if is_stabilized == True:
+                #         self.stabilize_disabled = True
+                #         self.stabilize_enabled = True
+                #         self.stabilize_rotate_deg = source_status_dict.get('stabilize_rotate_deg', 0)
+                #     else:
+                #         adj_np_depth_map = self.image_if._stabilizeAdjust(adj_np_depth_map, navpose_dict)          
+                #         self.stabilize_disabled = False
+                #         self.stabilize_enabled = self.stabilize_enabled and self.caps_dict['has_stabilize']
+                # except:
+                #     self.msg_if.pub_warn("Failed to Adjust Depth Map: " + str(e) , throttle = 5)
+
                 try:
-                    ros_img = nepi_img.cv2img_to_rosimg(np_depth_map, encoding=encoding)
+                    ros_img = nepi_img.cv2img_to_rosimg(adj_np_depth_map, encoding=encoding)
                     sec = nepi_sdk.sec_from_timestamp(timestamp)
                     ros_img.header = nepi_sdk.create_header_msg(time_sec = sec, frame_id = 'None')
                     #self.msg_if.pub_debug("Publishing Image with header: " + str(ros_img.header) , throttle_s = 5.0)
                     self.publish_status()
                     self.node_if.publish_pub(self.node_if_prefix + 'data_pub', ros_img)
                 except Exception as e:
-                    self.msg_if.pub_debug("Failed to publish Depth Map: " + str(e) , throttle = 5)
+                    self.msg_if.pub_warn("Failed to publish Depth Map: " + str(e) , throttle = 5)
 
             process_time = round( (nepi_utils.get_time() - start_time) , 3)
             self.status_msg.process_time = process_time
@@ -682,10 +850,14 @@ class DepthMapIF(DataProductIF):
                     self.image_if.publish_depth_map_img(np_depth_map,
                                         min_range_m = self.min_range_m, 
                                         max_range_m = self.max_range_m,
-                                        width_deg = width_deg,
-                                        height_deg = height_deg,
+                                        width_deg = self.width_deg,
+                                        height_deg = self.height_deg,
                                         timestamp = timestamp,
-                                        pub_twice = pub_twice
+                                        pub_twice = pub_twice,
+                                        source_status_dict = source_status_dict,
+                                        source_navpose_dict = source_navpose_dict,
+                                        pre_process_callback = pre_process_callback,
+                                        post_process_callback = post_process_callback
                                     )
 
             # Save Data
@@ -756,7 +928,8 @@ class DepthMapIF(DataProductIF):
             do_updates (bool, optional): Reserved for future use. Defaults to False.
         """
         if self.node_if is not None:
-            pass
+            self.width_deg  = self.node_if.get_param(self.node_if_prefix +  'width_deg',100)
+            self.height_deg  = self.node_if.get_param(self.node_if_prefix +  'height_deg',70)
         if do_updates == True:
             pass
         self.publish_status()
@@ -802,12 +975,12 @@ class DepthMapIF(DataProductIF):
         found_topics = self.active_topics
         for topic in found_topics:
             if image_ns == topic:
-                self.status_msg.image_topic = image_ns
+                self.image_ns = image_ns
                 #self.msg_if.pub_debug("Found depth map topic: " + str(topic) , throttle_s = 5)
             if depth_map_ns == topic:
-                self.status_msg.depth_map_topic = depth_map_ns
+                self.depth_map_ns = depth_map_ns
             if pointcloud_ns == topic:
-                self.status_msg.pointcloud_topic = pointcloud_ns
+                self.pointcloud_ns = pointcloud_ns
 
         if self.save_config_needed == True and self.node_if is not None:
             self.save_config_needed = False
