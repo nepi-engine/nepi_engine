@@ -2333,7 +2333,7 @@ class AiDetectorIF:
                         target_msg.depth_m = target_navpose['depth_m']
                         target_msg.depth_m_per_sec = target_navpose['depth_m_per_sec']
 
-                        self.msg_if.pub_warn("Calc target msg", data =  [navpose['pitch_deg'], target_pitch_deg], throttle_s = 10)
+                        #self.msg_if.pub_warn("Calc target msg", data =  [navpose['pitch_deg'], target_pitch_deg], throttle_s = 10)
                         ########################
                         # Range, Bearing, Nav, and Pose Data ENU Reference Frame
 
@@ -2349,7 +2349,7 @@ class AiDetectorIF:
                         target_msg.azimuth_deg =  source_pan_deg + target_yaw_deg 
                         target_msg.elevation_deg =  source_tilt_deg + target_pitch_deg
                         
-                        self.msg_if.pub_warn("Calc target yaw pitch msg", data = [target_msg.roll_deg, target_msg.yaw_deg] , throttle_s = 10)
+                        #self.msg_if.pub_warn("Calc target yaw pitch msg", data = [target_msg.roll_deg, target_msg.yaw_deg] , throttle_s = 10)
      
 
 

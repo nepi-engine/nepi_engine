@@ -2468,6 +2468,7 @@ class NavPoseMgr(object):
                     navpose_solution = nepi_nav.transform_pt_navpose_dict(navpose_solution, transform_dict, pt_transform_dict)
                     #[y2,pty2] =[navpose_solution['yaw_deg'],navpose_solution['pan_tilt_yaw_deg']]
                     #self.msg_if.pub_warn("Got transformed yaw and pt yaw", data = [y1,pty1,y2,pty2], throttle_s = 5)
+                    #self.msg_if.pub_warn("Got transformed solution", data = navpose_solution, throttle_s = 5)
                 #############################
                 ### Update Navposes Solutions
                 timestamp = nepi_utils.get_time()

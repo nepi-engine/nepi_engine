@@ -427,6 +427,8 @@ class BaseImageIF(DataProductIF):
     stabilize_disabled = False
     stabilize_enabled = False
     stabilize_rotate_deg = 0
+    stabilize_rotate_degs = []
+    stabilize_rotate_avg = 3
 
     stream_compression_enabled = False
     stream_compression_ratio = 0.5
@@ -3438,7 +3440,7 @@ class BaseImageIF(DataProductIF):
                             self.time_list.append(pub_time_sec)
    
             except Exception as e:
-                self.msg_if.pub_debug("Failed to publish image: " + str(e) , throttle_s = 5)
+                self.msg_if.pub_warn("Failed to publish image: " + str(e) , throttle_s = 5)
         self.publishing = False
         return cv2_img
         
@@ -5019,16 +5021,31 @@ class BaseImageIF(DataProductIF):
         stabilize_enabled = self.stabilize_enabled and self.caps_dict['has_stabilize']
         if stabilize_enabled == False:
             self.stabilize_rotate_deg = 0
+            self.stabilize_rotate_degs = []
         else:
             if navpose_dict.get('has_pan_tilt', False) == True:
-                stab_adjust_rotate_deg = navpose_dict.get('pan_tilt_roll_deg',0)
+                roll_deg = navpose_dict.get('roll_deg',0)
+                pitch_deg = navpose_dict.get('pitch_deg',0)
+                yaw_deg = navpose_dict.get('pan_tilt_yaw_deg',0) - navpose_dict.get('yaw_deg',0)
+                # transform = navpose_dict.get('transform',nepi_nav.BLANK_TRANFORM_DICT)
+                # pt_transform = navpose_dict.get('pt_transform',nepi_nav.BLANK_TRANFORM_DICT)
+                # pan_deg = navpose_dict.get('pan_deg',0) + transform('yaw_deg') + pt_transform('yaw_deg')
+                
+                [ar,ap,ayw]  = nepi_nav.rotate_enu_angles([roll_deg, -1 * pitch_deg, 0 ],-1 * yaw_deg,'z')
+                stab_adjust_rotate_deg = ar
+                #self.msg_if.pub_warn("Stabilize Calc degrees: " + str([roll_deg, pitch_deg, yaw_deg, stab_adjust_rotate_deg ]) , throttle_s = 5)
             else:
                 stab_adjust_rotate_deg = navpose_dict.get('roll_deg',0)
             if stab_adjust_rotate_deg == -999:
                 stab_adjust_rotate_deg = 0
-            self.stabilize_rotate_deg = stab_adjust_rotate_deg
+            self.stabilize_rotate_degs.append(round(stab_adjust_rotate_deg))
+            if len(self.stabilize_rotate_degs) > self.stabilize_rotate_avg:
+                self.stabilize_rotate_degs.pop(0)
+            #self.msg_if.pub_warn("Stabilize Adjusts: " + str(self.stabilize_rotate_degs) , throttle_s = 0.5)
+            stabilize_rotate_deg = sum(self.stabilize_rotate_degs) / len(self.stabilize_rotate_degs)
+            self.stabilize_rotate_deg = round(stabilize_rotate_deg, 0)
             if abs(stab_adjust_rotate_deg) > 0.01:
-                #self.msg_if.pub_debug("Stabilize Adjusting Rotate with degrees: " + str([stab_adjust_rotate_deg]) , throttle_s = 5)
+                #self.msg_if.pub_debug("Stabilize Adjusting Rotate with degrees: " + str([stab_adjust_rotate_deg]) , throttle_s = 0.5)
                 cv2_img = nepi_img.rotate_degrees(cv2_img,stab_adjust_rotate_deg) 
         
         return cv2_img
