@@ -4398,15 +4398,15 @@ class BaseImageIF(DataProductIF):
             x deg, y deg, crosshair name str.
         """
 
-        r_deg = 0
-        if self.live_adjust_dict['live_adjust_enabled'] == True:
-            r_deg = self.live_adjust_dict['live_adjust_rotate_deg']
-        if self.stabilize_enabled == True and self.caps_dict['has_stabilize']:
-            r_deg = r_deg + self.stabilize_rotate_deg
-        deg_adj =  -1 * r_deg + rotate_deg
-        if deg_adj != 0:
-            [x_deg_adj,y_deg_adj] = nepi_utils.rotate_point(x_deg,y_deg,deg_adj)
-            [x_deg,y_deg] = [x_deg_adj,y_deg_adj]
+        # r_deg = 0
+        # if self.live_adjust_dict['live_adjust_enabled'] == True:
+        #     r_deg = self.live_adjust_dict['live_adjust_rotate_deg']
+        # if self.stabilize_enabled == True and self.caps_dict['has_stabilize']:
+        #     r_deg = r_deg + self.stabilize_rotate_deg
+        # deg_adj =  -1 * r_deg + rotate_deg
+        # if deg_adj != 0:
+        #     [x_deg_adj,y_deg_adj] = nepi_utils.rotate_point(-1 * x_deg,-1 * y_deg,deg_adj)
+        #     [x_deg,y_deg] = [-1 * x_deg_adj,y_deg_adj]
         
         crosshairs_dict = self.overlays_dict['crosshairs_dict']
         crosshair_names = list(crosshairs_dict.keys())
@@ -4637,15 +4637,15 @@ class BaseImageIF(DataProductIF):
             x deg, y deg, target name str.
         """
 
-        r_deg = 0
-        if self.live_adjust_dict['live_adjust_enabled'] == True:
-            r_deg = self.live_adjust_dict['live_adjust_rotate_deg']
-        if self.stabilize_enabled == True and self.caps_dict['has_stabilize']:
-            r_deg = r_deg + self.stabilize_rotate_deg
-        deg_adj =  -1 * r_deg + rotate_deg
-        if deg_adj != 0:
-            [x_deg_adj,y_deg_adj] = nepi_utils.rotate_point(x_deg,y_deg,deg_adj)
-            [x_deg,y_deg] = [x_deg_adj,y_deg_adj]
+        # r_deg = 0
+        # if self.live_adjust_dict['live_adjust_enabled'] == True:
+        #     r_deg = self.live_adjust_dict['live_adjust_rotate_deg']
+        # if self.stabilize_enabled == True and self.caps_dict['has_stabilize']:
+        #     r_deg = r_deg + self.stabilize_rotate_deg
+        # deg_adj =  -1 * r_deg + rotate_deg
+        # if deg_adj != 0:
+        #     [x_deg_adj,y_deg_adj] = nepi_utils.rotate_point(x_deg,y_deg,deg_adj)
+        #     [x_deg,y_deg] = [x_deg_adj,y_deg_adj]
         targets_dict = self.overlays_dict['targets_dict']
         target_names = list(targets_dict.keys())
         num_targets = len(target_names)
@@ -5084,8 +5084,8 @@ class BaseImageIF(DataProductIF):
     def _mouseEventCb(self,msg):
         #self.msg_if.pub_debug("Received mouse event message: " + str(msg) )
 
-        width = self.status_msg.width_px
-        height = self.status_msg.height_px
+        width = self.width_proc
+        height = self.height_proc
 
 
         pixel = [int(msg.click.x   + self.x_offset + self.aspect_x_offset), int(msg.click.y   + self.y_offset + self.aspect_y_offset)]
@@ -5093,8 +5093,8 @@ class BaseImageIF(DataProductIF):
         click_count = msg.click_count
 
 
-        x_ratio = float(pixel[0] / max(1,self.width_org)) 
-        y_ratio = float(pixel[1] / max(1,self.height_org))
+        x_ratio = float(pixel[0] / max(1,self.width_proc)) 
+        y_ratio = float(pixel[1] / max(1,self.height_proc))
 
         x_pixel_offset_adj = pixel[0]
         y_pixel_offset_adj = pixel[1]
