@@ -858,7 +858,7 @@ class IDXDeviceIF(DeviceIF):
 
             max_framerate = self.node_if.get_param(self.node_if_prefix + 'max_framerate') 
             if max_framerate is not None:
-                self.max_framerate = max_framerate
+                self.set_max_framerate(max_framerate)
             self.auto_adjust_ebabled = self.node_if.get_param(self.node_if_prefix + 'auto_adjust_ebabled') 
             self.brightness_ratio = self.node_if.get_param(self.node_if_prefix + 'brightness_ratio')
             self.contrast_ratio = self.node_if.get_param(self.node_if_prefix + 'contrast_ratio')        
@@ -1124,8 +1124,9 @@ class IDXDeviceIF(DeviceIF):
         
     def setMaxFramerateCb(self, msg):
         #self.msg_if.pub_info("Recived Max Framerate update message: " + str(msg))
-        rate = msg.data
- 
+        self.set_max_framerate(msg.data)
+    def set_max_framerate(self,rate):
+    
         if rate < 1:
             rate = 1
         if rate > 100:

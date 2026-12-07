@@ -386,6 +386,9 @@ class BaseImageIF(DataProductIF):
     height_org = 1
     width_org = 1
 
+    height_adj = 1
+    width_adj = 1
+
     height_proc = 1
     width_proc = 1
 
@@ -436,7 +439,6 @@ class BaseImageIF(DataProductIF):
     source_status_dict = None
     source_navpose_topic = None
     source_navpose_dict = None
-
 
     image_ns = ''
     depth_map_ns = ''
@@ -2248,10 +2250,9 @@ class BaseImageIF(DataProductIF):
             status_msg.navpose_msg = nepi_nav.convert_navpose_dict2msg(navpose_dict)
         else:
             status_msg.navpose_msg = self.get_navpose_msg()
-
         if self.source_navpose_topic is not None:
             status_msg.navpose_topic = self.source_navpose_topic
-
+            
 
         start_range_ratio = self.controls_dict['start_range_ratio']
         stop_range_ratio = self.controls_dict['stop_range_ratio']
@@ -2572,7 +2573,7 @@ class BaseImageIF(DataProductIF):
         avg_rate = 0
         if len(self.time_list) > 0:
             avg_time = sum(self.time_list) / len(self.time_list)
-            if avg_time > .01:
+            if avg_time > .001:
                 avg_rate = float(1) / avg_time
         status_msg.avg_pub_rate = avg_rate
 
@@ -3319,12 +3320,12 @@ class BaseImageIF(DataProductIF):
                                 
 
                         if cv2_img is not None:
-                             cv2_img = self._aspectAdjust(cv2_img)
-
+                            cv2_img = self._aspectAdjust(cv2_img)
                         if cv2_img is not None:
-                             cv2_img = self._zoomAdjust(cv2_img)
+                            [self.height_adj,self.width_adj] = cv2_img.shape[0:2]
+                        if cv2_img is not None:
+                            cv2_img = self._zoomAdjust(cv2_img)
 
-     
 
                         if cv2_img is not None:
                             [height,width] = cv2_img.shape[0:2]
@@ -3435,9 +3436,9 @@ class BaseImageIF(DataProductIF):
                             cur_time = nepi_utils.get_time()
                             pub_time_sec = cur_time - self.last_pub_sec
                             self.last_pub_sec = cur_time
-                            self.last_pub_sec = pub_time_sec
-                            self.time_list.pop(0)
                             self.time_list.append(pub_time_sec)
+                            self.time_list.pop(0)
+                            
    
             except Exception as e:
                 self.msg_if.pub_warn("Failed to publish image: " + str(e) , throttle_s = 5)
@@ -3919,13 +3920,13 @@ class BaseImageIF(DataProductIF):
         """
         self.drag_pixel = None
         self.drag_window = None
- 
-        if self.width_org > 10 and self.height_org > 10:
+        #self.msg_if.pub_warn("Got Set Image Window", data = [window,self.width_adj,self.height_adj] , throttle_s = 1)
+        if self.width_adj > 10 and self.height_adj > 10:
             # Update Ratios
-            xr_len = (window[1] - window[0]) / self.width_org
-            yr_len = (window[3] - window[2]) / self.height_org
-            xr_ratio = window[0] / self.width_org + (xr_len / 2) 
-            yr_ratio = window[2] / self.height_org + (yr_len / 2)
+            xr_len = (window[1] - window[0]) / self.width_adj
+            yr_len = (window[3] - window[2]) / self.height_adj
+            xr_ratio = window[0] / self.width_adj + (xr_len / 2) 
+            yr_ratio = window[2] / self.height_adj + (yr_len / 2)
 
             r_len_max = max(xr_len, yr_len)
 
@@ -3948,7 +3949,7 @@ class BaseImageIF(DataProductIF):
                 yr_min = 1 - r_len_max
                 yr_max = 1
 
-            self.msg_if.pub_debug("Window Image Window set to: " + str([xr_min, xr_max, yr_min, yr_max]) )
+            #self.msg_if.pub_warn("Window Image Window using ratio length set to: ", data = [r_len_max, xr_min, xr_max, yr_min, yr_max] , throttle_s = 1)
             self.controls_dict['window_ratios'] = [xr_min, xr_max, yr_min, yr_max]
             self.x_ratio = xr_min + (xr_max - xr_min) / 2
             self.y_ratio = yr_min + (yr_max - yr_min) / 2
@@ -4379,8 +4380,13 @@ class BaseImageIF(DataProductIF):
         """
         x_ratio = nepi_utils.check_ratio(x_ratio)
         y_ratio = nepi_utils.check_ratio(y_ratio)
+
+
+
         x_deg = -1 * round(  ((x_ratio - 0.5) * self.width_deg),1)
         y_deg = round(  ((y_ratio - 0.5) * self.height_deg),1)  
+
+
         self.msg_if.pub_debug("Adding Crosshair ratio to degs: " + str([x_ratio,y_ratio,x_deg,y_deg]) , throttle_s = 5)
         self.add_crosshair_degs(x_deg, y_deg, name, color_rgb, msg_str,rotate_deg)
 
@@ -4391,6 +4397,17 @@ class BaseImageIF(DataProductIF):
         Args:
             x deg, y deg, crosshair name str.
         """
+
+        r_deg = 0
+        if self.live_adjust_dict['live_adjust_enabled'] == True:
+            r_deg = self.live_adjust_dict['live_adjust_rotate_deg']
+        if self.stabilize_enabled == True and self.caps_dict['has_stabilize']:
+            r_deg = r_deg + self.stabilize_rotate_deg
+        deg_adj =  -1 * r_deg + rotate_deg
+        if deg_adj != 0:
+            [x_deg_adj,y_deg_adj] = nepi_utils.rotate_point(x_deg,y_deg,deg_adj)
+            [x_deg,y_deg] = [x_deg_adj,y_deg_adj]
+        
         crosshairs_dict = self.overlays_dict['crosshairs_dict']
         crosshair_names = list(crosshairs_dict.keys())
         num_crosshairs = len(crosshair_names)
@@ -4619,6 +4636,16 @@ class BaseImageIF(DataProductIF):
         Args:
             x deg, y deg, target name str.
         """
+
+        r_deg = 0
+        if self.live_adjust_dict['live_adjust_enabled'] == True:
+            r_deg = self.live_adjust_dict['live_adjust_rotate_deg']
+        if self.stabilize_enabled == True and self.caps_dict['has_stabilize']:
+            r_deg = r_deg + self.stabilize_rotate_deg
+        deg_adj =  -1 * r_deg + rotate_deg
+        if deg_adj != 0:
+            [x_deg_adj,y_deg_adj] = nepi_utils.rotate_point(x_deg,y_deg,deg_adj)
+            [x_deg,y_deg] = [x_deg_adj,y_deg_adj]
         targets_dict = self.overlays_dict['targets_dict']
         target_names = list(targets_dict.keys())
         num_targets = len(target_names)
@@ -5046,6 +5073,9 @@ class BaseImageIF(DataProductIF):
             self.stabilize_rotate_deg = round(stabilize_rotate_deg, 0)
             if abs(stab_adjust_rotate_deg) > 0.01:
                 #self.msg_if.pub_debug("Stabilize Adjusting Rotate with degrees: " + str([stab_adjust_rotate_deg]) , throttle_s = 0.5)
+                # cv2_img = nepi_img.filter_image_enhance_low_light(cv2_img,sensitivity = 0.5)
+                # cv2_img = nepi_img.filter_image_reduce_blur(cv2_img,sensitivity = 0.5)
+                # cv2_img = nepi_img.filter_image_denoise2(cv2_img,sensitivity = 0.5)
                 cv2_img = nepi_img.rotate_degrees(cv2_img,stab_adjust_rotate_deg) 
         
         return cv2_img
@@ -5180,16 +5210,19 @@ class BaseImageIF(DataProductIF):
 
 
         if msg.window_event == True:
-            window = [int(msg.window.x_min   + self.x_offset) , 
-                    int(msg.window.x_max   + self.x_offset), 
-                    int(msg.window.y_min   + self.y_offset), 
-                    int(msg.window.y_max  + self.y_offset)]
+            x_offset =  self.x_offset #+ (self.width_org - self.width_adj) / 2
+            y_offset =  self.y_offset #+ (self.height_org - self.height_adj) / 2
+            #self.msg_if.pub_warn("Calc Image Window: ", data = [msg.window.x_min,msg.window.x_max, x_offset, msg.window.y_min,msg.window.y_max, y_offset] , throttle_s = 1)
+            window = [int(msg.window.x_min   + x_offset) , 
+                    int(msg.window.x_max   + x_offset), 
+                    int(msg.window.y_min   + y_offset), 
+                    int(msg.window.y_max  + y_offset)]
             if msg.window.x_min > msg.window.x_max:
-                window[0] = msg.window.x_max  + self.x_offset
-                window[1] = msg.window.x_min  + self.x_offset
+                window[0] = msg.window.x_max  + x_offset
+                window[1] = msg.window.x_min  + x_offset
             if msg.window.y_min > msg.window.y_max:
-                window[2] = msg.window.y_max   + self.y_offset
-                window[3] = msg.window.y_min   + self.y_offset
+                window[2] = msg.window.y_max   + y_offset
+                window[3] = msg.window.y_min   + y_offset
 
             if self.callback_dict['window_callback'] is not None:
                 try:

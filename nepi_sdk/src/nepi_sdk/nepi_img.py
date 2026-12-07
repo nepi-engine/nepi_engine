@@ -952,6 +952,133 @@ def filter_image_denoise(cv2_img, sensitivity = 0.5 ):
 
 
 
+def filter_image_denoise2(
+    cv2_img, sensitivity = 0.5, max_strength = 20.0): 
+  """Denoises an cv2_img using a normalized sensitivity value between 0.0 and 1.0.
+
+  Args:
+      cv2_img: Input BGR or grayscale NumPy array from cv2.
+      sensitivity: Float from 0.0 (no denoising) to 1.0 (maximum denoising).
+      max_strength: Upper limit for OpenCV's 'h' parameter (20.0 is strong).
+
+  Returns:
+      Denoised cv2_img as a NumPy array.
+  """
+  if not 0.0 <= sensitivity <= 1.0:
+    raise ValueError("Sensitivity must be between 0.0 and 1.0")
+
+  if sensitivity == 0.0:
+    return cv2_img.copy()
+
+  # Map 0.0 - 1.0 sensitivity to OpenCV's filter strength 'h'
+  h = sensitivity * max_strength
+
+  # Check if the cv2_img is grayscale (2D) or color (3D)
+  if len(cv2_img.shape) == 2:
+    return cv2.fastNlMeansDenoising(
+        src=cv2_img,
+        dst=None,
+        h=h,
+        templateWindowSize=7,
+        searchWindowSize=21,
+    )
+  else:
+    return cv2.fastNlMeansDenoisingColored(
+        src=cv2_img,
+        dst=None,
+        h=h,
+        hColor=h,
+        templateWindowSize=7,
+        searchWindowSize=21,
+    )
+
+def filter_image_reduce_blur(
+    cv2_img, sensitivity = 0.5, radius = 5):
+  """Reduces blur in an cv2_img using unsharp masking.
+
+  Args:
+      cv2_img: Input BGR cv2_img (numpy array).
+      sensitivity: Sharpening strength between 0.0 (none) and 1.0 (max).
+      radius: Kernel size for the Gaussian blur (must be a positive odd
+        integer).
+
+  Returns:
+      Sharpened BGR cv2_img.
+  """
+  if not (0.0 <= sensitivity <= 1.0):
+    raise ValueError("Sensitivity must be between 0.0 and 1.0")
+
+  if radius % 2 == 0 or radius < 1:
+    radius += 1  # Ensure kernel size is a positive odd number
+
+  # Scale sensitivity (0-1) to a practical sharpening amount (0.0 to 2.0)
+  amount = sensitivity * 2.0
+
+  # Create a Gaussian blurred version of the cv2_img
+  blurred = cv2.GaussianBlur(cv2_img, (radius, radius), 0)
+
+  # Combine original and blurred images: sharpened = original * (1 + amount) - blurred * amount
+  sharpened = cv2.addWeighted(cv2_img, 1.0 + amount, blurred, -amount, 0)
+
+  return sharpened
+
+
+
+def filter_image_enhance_low_light(cv2_img, sensitivity = 0.5):
+  """
+    Enhances a low-light BGR cv2_img using Gamma Correction and CLAHE.
+    Compatible with Python 3.8+.
+
+    Args:
+        cv2_img: Input BGR cv2_img as a NumPy array (uint8).
+        sensitivity: Enhancement strength between 0.0 (original) and 1.0 (max boost).
+
+    Returns:
+        Enhanced BGR cv2_img as a NumPy array (uint8).
+    """
+  if not (0.0 <= sensitivity <= 1.0):
+    raise ValueError("sensitivity must be between 0.0 and 1.0")
+
+  if sensitivity == 0.0:
+    return cv2_img.copy()
+
+  # 1. Gamma Correction (lifts dark pixels non-linearly)
+  # Maps sensitivity [0.0, 1.0] -> gamma [1.0, 0.35] (lower gamma = brighter shadows)
+  gamma = 1.0 - (0.65 * sensitivity)
+  inv_gamma = 1.0 / gamma
+  lookup_table = np.array(
+      [((i / 255.0) ** inv_gamma) * 255 for i in range(256)], dtype=np.uint8
+  )
+  gamma_corrected = cv2.LUT(cv2_img, lookup_table)
+
+  # 2. CLAHE on the Luminance (L) channel in LAB color space
+  # Enhances local contrast without distorting colors
+  lab = cv2.cvtColor(gamma_corrected, cv2.COLOR_BGR2LAB)
+  l_channel, a_channel, b_channel = cv2.split(lab)
+
+  # Maps sensitivity [0.0, 1.0] -> clipLimit [1.0, 4.0]
+  clip_limit = 1.0 + (3.0 * sensitivity)
+  clahe = cv2.createCLAHE(clipLimit=clip_limit, tileGridSize=(8, 8))
+  l_enhanced = clahe.apply(l_channel)
+
+  merged_lab = cv2.merge((l_enhanced, a_channel, b_channel))
+  enhanced_bgr = cv2.cvtColor(merged_lab, cv2.COLOR_LAB2BGR)
+
+  # 3. Optional subtle denoising at high sensitivity to reduce boosted sensor noise
+  if sensitivity > 0.6:
+    denoise_strength = (sensitivity - 0.6) * 10  # Scales up to 4.0
+    enhanced_bgr = cv2.fastNlMeansDenoisingColored(
+        enhanced_bgr,
+        None,
+        h=denoise_strength,
+        hColor=denoise_strength,
+        templateWindowSize=7,
+        searchWindowSize=21,
+    )
+
+  return enhanced_bgr
+
+
 def find_brightest_pixels_per_row(cv2_img):
 
     # Convert the image to grayscale for single-channel intensity analysis

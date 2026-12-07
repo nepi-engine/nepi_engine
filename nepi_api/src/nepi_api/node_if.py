@@ -2023,7 +2023,7 @@ class NodeConfigsIF:
             nepi_sdk.create_subscriber('reset_config', Empty, self._resetCb, queue_size=5)
             nepi_sdk.create_subscriber('factory_reset_config', Empty, self._factoryResetCb, queue_size=5)
 
-            if nepi_system.supports_all_config(self.namespace) == True:
+            if True: #nepi_system.supports_all_config(self.namespace) == True:
                 nepi_sdk.create_subscriber(self.namespace + '/save_config_all', Empty, self._saveAllCb)
             nepi_sdk.create_subscriber(self.namespace + '/delete_configs', Empty, self._deleteConfigsCb)
 
@@ -2175,10 +2175,10 @@ class NodeConfigsIF:
     def _updaterCb(self, timer):
         if self.save_all_triggered == True:
             self.save_params_all_pub.publish(self.namespace)
+            self.save_all_triggered = False
         elif self.save_triggered == True:
             self.save_params_pub.publish(self.namespace)
-        self.save_triggered = False
-        self.save_all_triggered = False
+            self.save_triggered = False
         nepi_sdk.start_timer_process(self.MAX_SAVE_RATE, self._updaterCb, oneshot = True)
 
     def _saveCb(self,msg):
