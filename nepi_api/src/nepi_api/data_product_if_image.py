@@ -1052,13 +1052,6 @@ class BaseImageIF(DataProductIF):
                 'qsize': 5,
                 'callback': self._setrOverlayCrosshairNamesCb
             },
-            'overlay_crosshair_pixels': {
-                'msg': Bool,
-                'namespace': self.namespace,
-                'topic': 'overlay_crosshair_pixels',
-                'qsize': 5,
-                'callback': self._setrOverlayCrosshairPixelsCb
-            },
             'overlay_crosshair_degrees': {
                 'msg': Bool,
                 'namespace': self.namespace,
@@ -1079,20 +1072,6 @@ class BaseImageIF(DataProductIF):
                 'topic': 'click_crosshair_enable',
                 'qsize': 5,
                 'callback': self._clickCrosshairEnableCb
-            },
-            'add_crosshair_pixel': {
-                'msg': ImageCrosshair,
-                'namespace': self.namespace,
-                'topic': 'add_crosshair_pixel',
-                'qsize': 5,
-                'callback': self._addCrosshairPixelCb
-            },
-            'add_crosshair_ratios': {
-                'msg': ImageCrosshair,
-                'namespace': self.namespace,
-                'topic': 'add_crosshair_ratios',
-                'qsize': 5,
-                'callback': self._addCrosshairRatiosCb
             },
             'add_crosshair_degree_offsets': {
                 'msg': ImageCrosshair,
@@ -1259,20 +1238,6 @@ class BaseImageIF(DataProductIF):
                 'topic': 'click_target_enable',
                 'qsize': 5,
                 'callback': self._clickTargetEnableCb
-            },
-            'add_target_pixel': {
-                'msg': ImageTarget,
-                'namespace': self.namespace,
-                'topic': 'add_target_pixel',
-                'qsize': 5,
-                'callback': self._addTargetPixelCb
-            },
-            'add_target_ratios': {
-                'msg': ImageTarget,
-                'namespace': self.namespace,
-                'topic': 'add_target_ratios',
-                'qsize': 5,
-                'callback': self._addTargetRatiosCb
             },
             'add_target_degree_offsets': {
                 'msg': ImageTarget,
@@ -1570,13 +1535,6 @@ class BaseImageIF(DataProductIF):
                 'qsize': 5,
                 'callback': self._setrOverlayCrosshairNamesCb
             },
-            'all_overlay_crosshair_pixels': {
-                'msg': Bool,
-                'namespace': self.all_namespace,
-                'topic': 'overlay_crosshair_pixels',
-                'qsize': 5,
-                'callback': self._setrOverlayCrosshairPixelsCb
-            },
             'all_overlay_crosshair_degrees': {
                 'msg': Bool,
                 'namespace': self.all_namespace,
@@ -1597,20 +1555,6 @@ class BaseImageIF(DataProductIF):
                 'topic': 'click_crosshair_enable',
                 'qsize': 5,
                 'callback': self._clickCrosshairEnableCb
-            },
-            'all_add_crosshair_pixel': {
-                'msg': ImageCrosshair,
-                'namespace': self.all_namespace,
-                'topic': 'add_crosshair_pixel',
-                'qsize': 5,
-                'callback': self._addCrosshairPixelCb
-            },
-            'all_add_crosshair_ratios': {
-                'msg': ImageCrosshair,
-                'namespace': self.all_namespace,
-                'topic': 'add_crosshair_ratios',
-                'qsize': 5,
-                'callback': self._addCrosshairRatiosCb
             },
             'all_add_crosshair_degree_offsets': {
                 'msg': ImageCrosshair,
@@ -1683,13 +1627,6 @@ class BaseImageIF(DataProductIF):
                 'qsize': 5,
                 'callback': self._setrOverlayTargetNamesCb
             },
-            'all_overlay_target_pixels': {
-                'msg': Bool,
-                'namespace': self.all_namespace,
-                'topic': 'overlay_target_pixels',
-                'qsize': 5,
-                'callback': self._setrOverlayTargetPixelsCb
-            },
             'all_overlay_target_degrees': {
                 'msg': Bool,
                 'namespace': self.all_namespace,
@@ -1710,20 +1647,6 @@ class BaseImageIF(DataProductIF):
                 'topic': 'click_target_enable',
                 'qsize': 5,
                 'callback': self._clickTargetEnableCb
-            },
-            'all_add_target_pixel': {
-                'msg': ImageTarget,
-                'namespace': self.all_namespace,
-                'topic': 'add_target_pixel',
-                'qsize': 5,
-                'callback': self._addTargetPixelCb
-            },
-            'all_add_target_ratios': {
-                'msg': ImageTarget,
-                'namespace': self.all_namespace,
-                'topic': 'add_target_ratios',
-                'qsize': 5,
-                'callback': self._addTargetRatiosCb
             },
             'all_add_target_degree_offsets': {
                 'msg': ImageTarget,
@@ -2377,181 +2300,142 @@ class BaseImageIF(DataProductIF):
         #  deg = 2 * (ratio - 0.5) * 180
         live_adjust_rotate_ratio = ((live_adjust_rotate_deg / 2 / 180)  + 0.5)
         
+        width_deg = self.get_width_deg_current()
+        height_deg = self.get_height_deg_current()
+        if width_deg != 0 and height_deg != 0:
+            live_adjust_x_degs = round(live_adjust_dict['live_adjust_x_deg'],1)
+            live_adjust_x_ratio = 0.5 - (live_adjust_x_degs / width_deg) / 2
+            shift_x_scaler = (live_adjust_x_ratio - 0.5) * 2
+            live_adjust_x_pixels = math.floor((shift_x_scaler * self.width_org))
+            
+            live_adjust_y_degs = round(live_adjust_dict['live_adjust_y_deg'],1)
+            live_adjust_y_ratio = 0.5 + (live_adjust_y_degs / height_deg) / 2
+            shift_y_scaler = (live_adjust_y_ratio - 0.5) * 2
+            live_adjust_y_pixels = math.floor((shift_y_scaler * height_deg))
 
-        live_adjust_x_degs = round(live_adjust_dict['live_adjust_x_deg'],1)
-        live_adjust_x_ratio = 0.5 - (live_adjust_x_degs / self.width_deg) / 2
-        shift_x_scaler = (live_adjust_x_ratio - 0.5) * 2
-        live_adjust_x_pixels = math.floor((shift_x_scaler * self.width_org))
-        
-        live_adjust_y_degs = round(live_adjust_dict['live_adjust_y_deg'],1)
-        live_adjust_y_ratio = 0.5 + (live_adjust_y_degs / self.height_deg) / 2
-        shift_y_scaler = (live_adjust_y_ratio - 0.5) * 2
-        live_adjust_y_pixels = math.floor((shift_y_scaler * self.height_deg))
-
-        status_msg.live_adjustments_disabled = self.live_adjustments_disabled
-        #self.msg_if.pub_debug(self.data_product + " Publishing Live Adjust Disabled: " + str(self.live_adjustments_disabled ) , throttle_s = 5)
-        status_msg.live_adjust_enabled = live_adjust_enabled
-        status_msg.live_adjust_rotate_ratio = live_adjust_rotate_ratio
-        status_msg.live_adjust_rotate_deg = live_adjust_rotate_deg
-        status_msg.live_adjust_x_ratio = live_adjust_x_ratio
-        status_msg.live_adjust_x_pixels = live_adjust_x_pixels
-        status_msg.live_adjust_x_degs = live_adjust_x_degs
-        status_msg.live_adjust_y_ratio = live_adjust_y_ratio
-        status_msg.live_adjust_y_pixels = live_adjust_y_pixels
-        status_msg.live_adjust_y_degs = live_adjust_y_degs
-
-
-        status_msg.overlay_text_enabled = self.overlays_dict['overlay_text_enabled']
-        status_msg.click_text_enabled = self.click_text_enabled
-        status_msg.overlay_text_size_ratio = self.overlays_dict['overlay_text_size_ratio']
-        status_msg.overlay_text_vert_ratio = self.overlays_dict['overlay_text_vert_ratio']
-        status_msg.overlay_text_horz_ratio = self.overlays_dict['overlay_text_horz_ratio']
-        status_msg.overlay_text_transparency_ratio = self.overlays_dict['overlay_text_transparency_ratio']
-        overlay_text_color_rgb = self.overlays_dict['overlay_text_color_rgb']
-        status_msg.overlay_text_color_r = overlay_text_color_rgb[0]
-        status_msg.overlay_text_color_g = overlay_text_color_rgb[1]
-        status_msg.overlay_text_color_b = overlay_text_color_rgb[2]
-        status_msg.overlay_text_source_name = self.overlays_dict['overlay_text_img_name']
-        status_msg.overlay_text_date_time =  self.overlays_dict['overlay_text_date_time']
-        status_msg.overlay_text_nav = self.overlays_dict['overlay_text_nav']
-        status_msg.overlay_text_pose = self.overlays_dict['overlay_text_pose']
-        status_msg.base_overlay_text_list = self.overlays_dict['init_overlay_text_list']
-        status_msg.add_overlay_text_list = self.overlays_dict['add_overlay_text_list']
+            status_msg.live_adjustments_disabled = self.live_adjustments_disabled
+            #self.msg_if.pub_debug(self.data_product + " Publishing Live Adjust Disabled: " + str(self.live_adjustments_disabled ) , throttle_s = 5)
+            status_msg.live_adjust_enabled = live_adjust_enabled
+            status_msg.live_adjust_rotate_ratio = live_adjust_rotate_ratio
+            status_msg.live_adjust_rotate_deg = live_adjust_rotate_deg
+            status_msg.live_adjust_x_ratio = live_adjust_x_ratio
+            status_msg.live_adjust_x_pixels = live_adjust_x_pixels
+            status_msg.live_adjust_x_degs = live_adjust_x_degs
+            status_msg.live_adjust_y_ratio = live_adjust_y_ratio
+            status_msg.live_adjust_y_pixels = live_adjust_y_pixels
+            status_msg.live_adjust_y_degs = live_adjust_y_degs
 
 
-        ################
-        crosshairs_dict = self.overlays_dict['crosshairs_dict']
-        #self.msg_if.pub_debug("Publishing crosshairs_dict: " + str(crosshairs_dict) )
-        crosshairs_msg_list = []
-        for crosshair_name in crosshairs_dict.keys():
-            crosshair_msg = ImageCrosshair()
-            crosshair_msg.name = crosshair_name
-            crosshair_dict = crosshairs_dict[crosshair_name]
-            try:
-
-                x_deg_offset = crosshair_dict['x_deg_offset'] #round( -1 * ((x_ratio - 0.5) * self.width_deg),1)
-                x_ratio = ((self.width_deg/2) - x_deg_offset)/self.width_deg
-                x_offset_ratio = (0.5 - x_ratio)
-                x_scale = (self.width_proc/self.width_org)
-                x_offset_pixel = int((x_offset_ratio * self.width_org))
-                x_pixel = int((self.width_proc/2) + x_offset_pixel)
-                #self.msg_if.pub_debug("Rendering target x: " + str([x_ratio,x_offset_ratio,x_scale,x_offset_pixel,x_pixel,x_deg_offset])  , throttle_s = 5)
-
-
-                y_deg_offset = crosshair_dict['y_deg_offset'] #round( -1 * ((y_ratio - 0.5) * self.height_deg),1)
-                y_ratio = (self.height_deg/2) + y_deg_offset
-                y_offset_ratio = -1 * (0.5 - y_ratio)
-                y_scale = (self.height_proc/self.height_org)
-                y_offset_pixel = int((y_offset_ratio * self.height_org))
-                y_pixel = int((self.height_proc/2) + y_offset_pixel)
-                #self.msg_if.pub_debug("Rendering target y: " + str([y_ratio,y_offset_ratio,y_scale,y_offset_pixel,y_pixel,y_deg_offset])  , throttle_s = 5)
-
-                crosshair_msg.x_ratio = x_ratio
-                crosshair_msg.x_offset_deg = x_deg_offset
-                crosshair_msg.x_offset_pixel = x_offset_pixel
-                crosshair_msg.x_pixel = x_pixel
-
-                crosshair_msg.y_ratio = y_ratio
-                crosshair_msg.y_offset_deg = y_deg_offset
-                crosshair_msg.y_offset_pixel = y_offset_pixel
-                crosshair_msg.y_pixel = y_pixel
-
-                crosshair_msg.r = crosshair_dict['color_rgb'][0]
-                crosshair_msg.g = crosshair_dict['color_rgb'][1]
-                crosshair_msg.b = crosshair_dict['color_rgb'][2]
-
-                crosshair_msg.rotate_deg = crosshair_dict['rotate_deg']
-
-                crosshair_msg.msg_str = str(crosshair_dict['msg_str'])
-                crosshairs_msg_list.append(crosshair_msg)
-            except:
-                pass
-                
-
-        status_msg.crosshairs_enabled = self.overlays_dict['crosshairs_enabled']
-        status_msg.click_crosshair_enabled = self.click_crosshair_enabled
-        status_msg.crosshairs_size_ratio = self.overlays_dict['crosshairs_size_ratio']
-        status_msg.crosshairs_thickness_ratio = self.overlays_dict['crosshairs_thickness_ratio']
-        status_msg.crosshairs_text_ratio = self.overlays_dict['crosshairs_text_ratio']
-        status_msg.crosshairs_transparency_ratio = self.overlays_dict['crosshairs_transparency_ratio']
-        crosshairs_color_rgb = self.overlays_dict['crosshairs_color_rgb']
-        status_msg.crosshairs_color_r = crosshairs_color_rgb[0]
-        status_msg.crosshairs_color_g = crosshairs_color_rgb[1]
-        status_msg.crosshairs_color_b = crosshairs_color_rgb[2]
-        status_msg.overlay_crosshair_names = self.overlays_dict['overlay_crosshair_names']
-        status_msg.overlay_crosshair_pixels = self.overlays_dict['overlay_crosshair_pixels']
-        status_msg.overlay_crosshair_degrees = self.overlays_dict['overlay_crosshair_degrees']
-        status_msg.overlay_crosshair_text = self.overlays_dict['overlay_crosshair_text']
-        status_msg.num_crosshairs = len(list(crosshairs_dict.keys()))
-        status_msg.crosshairs = crosshairs_msg_list
+            status_msg.overlay_text_enabled = self.overlays_dict['overlay_text_enabled']
+            status_msg.click_text_enabled = self.click_text_enabled
+            status_msg.overlay_text_size_ratio = self.overlays_dict['overlay_text_size_ratio']
+            status_msg.overlay_text_vert_ratio = self.overlays_dict['overlay_text_vert_ratio']
+            status_msg.overlay_text_horz_ratio = self.overlays_dict['overlay_text_horz_ratio']
+            status_msg.overlay_text_transparency_ratio = self.overlays_dict['overlay_text_transparency_ratio']
+            overlay_text_color_rgb = self.overlays_dict['overlay_text_color_rgb']
+            status_msg.overlay_text_color_r = overlay_text_color_rgb[0]
+            status_msg.overlay_text_color_g = overlay_text_color_rgb[1]
+            status_msg.overlay_text_color_b = overlay_text_color_rgb[2]
+            status_msg.overlay_text_source_name = self.overlays_dict['overlay_text_img_name']
+            status_msg.overlay_text_date_time =  self.overlays_dict['overlay_text_date_time']
+            status_msg.overlay_text_nav = self.overlays_dict['overlay_text_nav']
+            status_msg.overlay_text_pose = self.overlays_dict['overlay_text_pose']
+            status_msg.base_overlay_text_list = self.overlays_dict['init_overlay_text_list']
+            status_msg.add_overlay_text_list = self.overlays_dict['add_overlay_text_list']
 
 
-        ################
-        targets_dict = self.overlays_dict['targets_dict']
-        #self.msg_if.pub_debug("Publishing targets_dict: " + str(targets_dict) )
-        targets_msg_list = []
-        for target_name in targets_dict.keys():
-            target_msg = ImageTarget()
-            target_msg.name = target_name
-            target_dict = targets_dict[target_name]
-            try:
+            ################
+            crosshairs_dict = self.overlays_dict['crosshairs_dict']
+            #self.msg_if.pub_debug("Publishing crosshairs_dict: " + str(crosshairs_dict) )
+            crosshairs_msg_list = []
+            for crosshair_name in crosshairs_dict.keys():
+                crosshair_msg = ImageCrosshair()
+                crosshair_msg.name = crosshair_name
+                crosshair_dict = crosshairs_dict[crosshair_name]
+                try:
 
-                x_deg_offset = target_dict['x_deg_offset'] #round( -1 * ((x_ratio - 0.5) * self.width_deg),1)
-                x_ratio = ((self.width_deg/2) - x_deg_offset)/self.width_deg
-                x_offset_ratio = (0.5 - x_ratio)
-                x_scale = (self.width_proc/self.width_org)
-                x_offset_pixel = int((x_offset_ratio * self.width_org))
-                x_pixel = int((self.width_proc/2) + x_offset_pixel)
-                #self.msg_if.pub_debug("Rendering target x: " + str([x_ratio,x_offset_ratio,x_scale,x_offset_pixel,x_pixel,x_deg_offset])  , throttle_s = 5)
+                    crosshair_msg.x_pixel = crosshair_dict.get('x_pixel',0)
+                    crosshair_msg.x_offset_deg = crosshair_dict.get('x_offset_deg',0)
+
+                    crosshair_msg.y_pixel = crosshair_dict.get('y_pixel',0)
+                    crosshair_msg.y_offset_deg = crosshair_dict.get('y_offset_deg',0)
+
+                   
+                    crosshair_msg.r = crosshair_dict['color_rgb'][0]
+                    crosshair_msg.g = crosshair_dict['color_rgb'][1]
+                    crosshair_msg.b = crosshair_dict['color_rgb'][2]
+
+                    crosshair_msg.rotate_deg = crosshair_dict['rotate_deg']
+
+                    crosshair_msg.msg_str = str(crosshair_dict['msg_str'])
+                    crosshairs_msg_list.append(crosshair_msg)
+                except:
+                    pass
+                    
+
+            status_msg.crosshairs_enabled = self.overlays_dict['crosshairs_enabled']
+            status_msg.click_crosshair_enabled = self.click_crosshair_enabled
+            status_msg.crosshairs_size_ratio = self.overlays_dict['crosshairs_size_ratio']
+            status_msg.crosshairs_thickness_ratio = self.overlays_dict['crosshairs_thickness_ratio']
+            status_msg.crosshairs_text_ratio = self.overlays_dict['crosshairs_text_ratio']
+            status_msg.crosshairs_transparency_ratio = self.overlays_dict['crosshairs_transparency_ratio']
+            crosshairs_color_rgb = self.overlays_dict['crosshairs_color_rgb']
+            status_msg.crosshairs_color_r = crosshairs_color_rgb[0]
+            status_msg.crosshairs_color_g = crosshairs_color_rgb[1]
+            status_msg.crosshairs_color_b = crosshairs_color_rgb[2]
+            status_msg.overlay_crosshair_names = self.overlays_dict['overlay_crosshair_names']
+            status_msg.overlay_crosshair_pixels = self.overlays_dict['overlay_crosshair_pixels']
+            status_msg.overlay_crosshair_degrees = self.overlays_dict['overlay_crosshair_degrees']
+            status_msg.overlay_crosshair_text = self.overlays_dict['overlay_crosshair_text']
+            status_msg.num_crosshairs = len(list(crosshairs_dict.keys()))
+            status_msg.crosshairs = crosshairs_msg_list
 
 
-                y_deg_offset = target_dict['y_deg_offset'] #round( -1 * ((y_ratio - 0.5) * self.height_deg),1)
-                y_ratio = ((self.height_deg/2) + y_deg_offset)/self.height_deg
-                y_offset_ratio = -1 * (0.5 - y_ratio)
-                y_scale = (self.height_proc/self.height_org)
-                y_offset_pixel = int((y_offset_ratio * self.height_org))
-                y_pixel = int((self.height_proc/2) + y_offset_pixel)
-                #self.msg_if.pub_debug("Rendering target y: " + str([y_ratio,y_offset_ratio,y_scale,y_offset_pixel,y_pixel,y_deg_offset])  , throttle_s = 5)
+            ################
+            targets_dict = self.overlays_dict['targets_dict']
+            #self.msg_if.pub_debug("Publishing targets_dict: " + str(targets_dict) )
+            targets_msg_list = []
+            for target_name in targets_dict.keys():
+                target_msg = ImageTarget()
+                target_msg.name = target_name
+                target_dict = targets_dict[target_name]
+                try:
 
-                target_msg.x_ratio = x_ratio
-                target_msg.x_offset_deg = x_deg_offset
-                target_msg.x_offset_pixel = x_offset_pixel
-                target_msg.x_pixel = x_pixel
+                    target_msg.x_pixel = target_dict.get('x_pixel',0)
+                    target_msg.x_offset_deg = target_dict.get('x_offset_deg',0)
 
-                target_msg.y_ratio = y_ratio
-                target_msg.y_offset_deg = y_deg_offset
-                target_msg.y_offset_pixel = y_offset_pixel
-                target_msg.y_pixel = y_pixel
+                    target_msg.y_pixel = target_dict.get('y_pixel',0)
+                    target_msg.y_offset_deg = target_dict.get('y_offset_deg',0)
 
-                target_msg.r = target_dict['color_rgb'][0]
-                target_msg.g = target_dict['color_rgb'][1]
-                target_msg.b = target_dict['color_rgb'][2]
+                    target_msg.r = target_dict['color_rgb'][0]
+                    target_msg.g = target_dict['color_rgb'][1]
+                    target_msg.b = target_dict['color_rgb'][2]
 
-                target_msg.rotate_deg = target_dict['rotate_deg']
+                    target_msg.rotate_deg = target_dict['rotate_deg']
 
 
-                target_msg.msg_str = str(target_dict['msg_str'])
-                targets_msg_list.append(target_msg)
-            except:
-                pass
-                
+                    target_msg.msg_str = str(target_dict['msg_str'])
+                    targets_msg_list.append(target_msg)
+                except:
+                    pass
+                    
 
-        status_msg.targets_enabled = self.overlays_dict['targets_enabled']
-        status_msg.click_target_enabled = self.click_target_enabled
-        status_msg.targets_size_ratio = self.overlays_dict['targets_size_ratio']
-        status_msg.targets_thickness_ratio = self.overlays_dict['targets_thickness_ratio']
-        status_msg.targets_text_ratio = self.overlays_dict['targets_text_ratio']
-        status_msg.targets_transparency_ratio = self.overlays_dict['targets_transparency_ratio']
-        targets_color_rgb = self.overlays_dict['targets_color_rgb']
-        status_msg.targets_color_r = targets_color_rgb[0]
-        status_msg.targets_color_g = targets_color_rgb[1]
-        status_msg.targets_color_b = targets_color_rgb[2]
-        status_msg.overlay_target_names = self.overlays_dict['overlay_target_names']
-        status_msg.overlay_target_pixels = self.overlays_dict['overlay_target_pixels']
-        status_msg.overlay_target_degrees = self.overlays_dict['overlay_target_degrees']
-        status_msg.overlay_target_text = self.overlays_dict['overlay_target_text']
-        status_msg.num_targets = len(list(targets_dict.keys()))
-        status_msg.targets = targets_msg_list
+            status_msg.targets_enabled = self.overlays_dict['targets_enabled']
+            status_msg.click_target_enabled = self.click_target_enabled
+            status_msg.targets_size_ratio = self.overlays_dict['targets_size_ratio']
+            status_msg.targets_thickness_ratio = self.overlays_dict['targets_thickness_ratio']
+            status_msg.targets_text_ratio = self.overlays_dict['targets_text_ratio']
+            status_msg.targets_transparency_ratio = self.overlays_dict['targets_transparency_ratio']
+            targets_color_rgb = self.overlays_dict['targets_color_rgb']
+            status_msg.targets_color_r = targets_color_rgb[0]
+            status_msg.targets_color_g = targets_color_rgb[1]
+            status_msg.targets_color_b = targets_color_rgb[2]
+            status_msg.overlay_target_names = self.overlays_dict['overlay_target_names']
+            status_msg.overlay_target_pixels = self.overlays_dict['overlay_target_pixels']
+            status_msg.overlay_target_degrees = self.overlays_dict['overlay_target_degrees']
+            status_msg.overlay_target_text = self.overlays_dict['overlay_target_text']
+            status_msg.num_targets = len(list(targets_dict.keys()))
+            status_msg.targets = targets_msg_list
 
 
         status_msg.stream_compression_enabled  = self.stream_compression_enabled
@@ -2890,8 +2774,35 @@ class BaseImageIF(DataProductIF):
     def get_width_deg(self):
         return int(float(self.width_deg))
 
+    def get_width_deg_adj(self):
+        width_deg = self.get_width_deg()
+        height_deg = self.get_height_deg()
+        r_deg = 0
+        if self.live_adjust_dict['live_adjust_enabled'] == True:
+            r_deg = self.live_adjust_dict['live_adjust_rotate_deg']
+        if self.stabilize_enabled == True and self.caps_dict['has_stabilize']:
+            r_deg = r_deg + self.stabilize_rotate_deg
+        if r_deg != 0:
+            radians = math.radians(r_deg)       
+            new_w = width_deg *  math.cos(radians) + height_deg * math.sin(radians)
+            new_h = width_deg * math.sin(radians) + height_deg *  math.cos(radians)
+            [width_deg,height_deg] = [new_w,new_h]
+        return int(float(width_deg * self.width_adj / self.width_org)) 
+
     def get_width_deg_current(self):
-        return int(float(self.width_deg * self.width_proc / self.width_org)) 
+        width_deg = self.get_width_deg()
+        height_deg = self.get_height_deg()
+        r_deg = 0
+        if self.live_adjust_dict['live_adjust_enabled'] == True:
+            r_deg = self.live_adjust_dict['live_adjust_rotate_deg']
+        if self.stabilize_enabled == True and self.caps_dict['has_stabilize']:
+            r_deg = r_deg + self.stabilize_rotate_deg
+        if r_deg != 0:
+            radians = math.radians(r_deg)       
+            new_w = width_deg *  math.cos(radians) + height_deg * math.sin(radians)
+            new_h = width_deg * math.sin(radians) + height_deg *  math.cos(radians)
+            [width_deg,height_deg] = [new_w,new_h]
+        return int(float(width_deg * self.width_proc / self.width_org)) 
 
     def setHeightDegCb(self, msg):
         #self.msg_if.pub_info("Recived Height Deg update message: " + str(msg))
@@ -2920,8 +2831,35 @@ class BaseImageIF(DataProductIF):
     def get_height_deg(self):
         return int(float(self.height_deg))
 
+    def get_height_deg_adj(self):
+        width_deg = self.get_width_deg()
+        height_deg = self.get_height_deg()
+        r_deg = 0
+        if self.live_adjust_dict['live_adjust_enabled'] == True:
+            r_deg = self.live_adjust_dict['live_adjust_rotate_deg']
+        if self.stabilize_enabled == True and self.caps_dict['has_stabilize']:
+            r_deg = r_deg + self.stabilize_rotate_deg
+        if r_deg != 0:
+            radians = math.radians(r_deg)       
+            new_w = width_deg *  math.cos(radians) + height_deg * math.sin(radians)
+            new_h = width_deg * math.sin(radians) + height_deg *  math.cos(radians)
+            [width_deg,height_deg] = [new_w,new_h]
+        return int(float(height_deg * self.height_adj / self.height_org)) 
+
     def get_height_deg_current(self):
-        return int(float(self.height_deg * self.height_proc / self.height_org)) 
+        width_deg = self.get_width_deg()
+        height_deg = self.get_height_deg()
+        r_deg = 0
+        if self.live_adjust_dict['live_adjust_enabled'] == True:
+            r_deg = self.live_adjust_dict['live_adjust_rotate_deg']
+        if self.stabilize_enabled == True and self.caps_dict['has_stabilize']:
+            r_deg = r_deg + self.stabilize_rotate_deg
+        if r_deg != 0:
+            radians = math.radians(r_deg)       
+            new_w = width_deg *  math.cos(radians) + height_deg * math.sin(radians)
+            new_h = width_deg * math.sin(radians) + height_deg *  math.cos(radians)
+            [width_deg,height_deg] = [new_w,new_h]
+        return int(float(height_deg * self.height_proc / self.height_org)) 
 
     def process_cv2_img(self, cv2_img):
         """Apply any image processing pipeline to a org OpenCV image.
@@ -3122,7 +3060,8 @@ class BaseImageIF(DataProductIF):
                     [height,width] = cv2_img.shape[0:2]
                     
                     if height > 5 and width > 5:
-
+                        width_deg = self.get_width_deg_adj()
+                        height_deg = self.get_height_deg_adj()
                         ######################             
                         crosshairs_dict = self.overlays_dict['crosshairs_dict']
                         crosshair_len = len(list(crosshairs_dict.keys()))
@@ -3135,66 +3074,74 @@ class BaseImageIF(DataProductIF):
                             #self.msg_if.pub_debug("Rendering image overlays: " + str(self.overlays_dict)  , throttle_s = 5)
                             for crosshair_name in crosshairs_dict.keys():
                                 crosshair_dict = crosshairs_dict[crosshair_name]
-                                #self.msg_if.pub_debug("Rendering image with crosshair_dict: " + str(crosshair_dict)  )
+                                #self.msg_if.pub_debug("Rendering image with crosshair_dict: " + str(crosshair_dict)  , throttle_s = 5)
         
 
 
                                 x_deg_offset = round(crosshair_dict['x_deg_offset'] + 0.02, 1)
                                 x_ratio = ((self.width_deg/2) - x_deg_offset)/self.width_deg
-                                x_offset_ratio = (x_ratio - 0.5)
-                                x_scale = (width/self.width_org)
-                                x_offset_pixel = int((x_offset_ratio * self.width_org))
-                                x_pixel = int((width/2) + x_offset_pixel)
-                                if x_pixel < 0:
-                                    x_pixel = 0
-                                if x_pixel > width:
-                                    x_pixel = width
-                                #self.msg_if.pub_debug("Rendering target x: " + str([x_deg_offset,x_ratio,x_offset_ratio,x_scale,x_offset_pixel,x_pixel])  , throttle_s = 5)
-
+                                x_pixel = int((width/2) + ((x_ratio - 0.5) * width))
 
                                 y_deg_offset = round(crosshair_dict['y_deg_offset'] + 0.02, 1)
                                 y_ratio = ((self.height_deg/2) + y_deg_offset)/self.height_deg
-                                y_offset_ratio = -1 * (0.5 - y_ratio)
-                                y_scale = (height/self.height_org)
-                                y_offset_pixel = int((y_offset_ratio * self.height_org))
-                                y_pixel = int((height/2) + y_offset_pixel)
-                                if y_pixel < 0:
-                                    y_pixel = 0
-                                if y_pixel > height:
-                                    y_pixel = height
+                                y_pixel = int((height/2) + ((y_ratio - 0.5) * height))
+
                                
-                                pixel = [x_pixel,y_pixel]
-                                pixel_adj = copy.deepcopy(pixel)
-                                x_pixel_offset_adj = pixel[0]
-                                y_pixel_offset_adj = pixel[1]
+                                pixel_adj = copy.deepcopy([x_pixel,y_pixel])
+                                x_pixel_offset_adj = x_pixel
+                                y_pixel_offset_adj = y_pixel
                                 x_ratio_adj = copy.deepcopy(x_ratio)
                                 y_ratio_adj = copy.deepcopy(y_ratio)
+
+
 
                                 r_deg = 0
                                 x_deg = 0
                                 y_deg = 0
                                 if self.live_adjust_dict['live_adjust_enabled'] == True:
                                     r_deg = self.live_adjust_dict['live_adjust_rotate_deg']
-                                    x_deg = -1 * self.live_adjust_dict['live_adjust_x_deg']
-                                    y_deg = -1 * self.live_adjust_dict['live_adjust_y_deg']
+                                    x_deg = self.live_adjust_dict['live_adjust_x_deg']
+                                    y_deg = self.live_adjust_dict['live_adjust_y_deg']
                                 if self.stabilize_enabled == True and self.caps_dict['has_stabilize']:
                                     r_deg = r_deg + self.stabilize_rotate_deg
                                 if r_deg != 0 or x_deg != 0 or y_deg != 0:
-                                    # x_ratio_adj = x_ratio_adj + (width / 2) * ( x_deg / (self.width_deg / 2)) / width
-                                    # y_ratio_adj = y_ratio_adj + (height / 2) * (y_deg / (self.height_deg / 2)) / height
+                                    x_ratio_adj = x_ratio_adj - (width / 2) * ( x_deg / (width_deg / 2)) / width
+                                    y_ratio_adj = y_ratio_adj - (height / 2) * (y_deg / (height_deg / 2)) / height
                                     deg_adj =  r_deg
                                     x_pixel_offset_adj =  (x_ratio_adj * width) - (width / 2) 
                                     y_pixel_offset_adj =  (y_ratio_adj * height) - (height / 2)
                                     [x_pixel_offset_adj,y_pixel_offset_adj] = nepi_utils.rotate_point(x_pixel_offset_adj,y_pixel_offset_adj,deg_adj)
                                     x_pixel_offset_adj = int(x_pixel_offset_adj)
                                     y_pixel_offset_adj = int(y_pixel_offset_adj)
-                                    x_ratio_adj = (x_pixel_offset_adj + (width / 2)) / width  + (width / 2) * ( x_deg / (self.width_deg / 2)) / width
-                                    y_ratio_adj= (y_pixel_offset_adj + (height / 2)) / height + (height / 2) * (y_deg / (self.height_deg / 2)) / height
+                                    x_ratio_adj = (x_pixel_offset_adj + (width / 2)) / width
+                                    y_ratio_adj= (y_pixel_offset_adj + (height / 2)) / height
                                     pixel_adj = [int(x_ratio_adj * width), int(y_ratio_adj * height)]
-                                [x_pixel,y_pixel] = pixel_adj   
+                                [x_pixel,y_pixel] = pixel_adj  
 
-                                #self.msg_if.pub_debug("Rendering crosshair y: " + str([y_deg_offset,y_ratio,y_offset_ratio,y_scale,y_offset_pixel,y_pixel])  , throttle_s = 5)
-                                #self.msg_if.pub_debug("Rendering crosshair pixel,pixel_adj: " + str([pixel,pixel_adj])  , throttle_s = 5)
+                                if x_pixel < 0:
+                                    x_pixel = 0
+                                if x_pixel > width:
+                                    x_pixel = width
+
+                                if y_pixel < 0:
+                                    y_pixel = 0
+                                if y_pixel > height:
+                                    y_pixel = height
+
+                                try:
+                                    self.crosshairs_dict[crosshair_name]['x_pixel'] = x_pixel
+                                    self.crosshairs_dict[crosshair_name]['y_pixel'] = y_pixel
+                                except:
+                                    pass
+                                # self.msg_if.pub_warn("##############", throttle_s = 5)
+                                # self.msg_if.pub_warn("Using Pixel Width Height: " + str([width, height]), throttle_s = 5)
+                                # self.msg_if.pub_warn("Using Deg Width Height: " + str([width_deg, height_deg]), throttle_s = 5)
+                                
+                                # self.msg_if.pub_warn("Pixel Ratios: " + str([x_ratio,y_ratio]), throttle_s = 5)
+                                # self.msg_if.pub_warn("Pixels Offset_Adj: " + str([x_pixel_offset_adj,y_pixel_offset_adj]), throttle_s = 5)
+                                # self.msg_if.pub_warn("Pixel Ratios Adj: " + str([x_ratio_adj,y_ratio_adj]), throttle_s = 5)
+                                # self.msg_if.pub_warn("Pixel Adj: " + str([x_pixel,y_pixel]), throttle_s = 5)
+ 
 
 
                                 crosshair_rbg = crosshair_dict['color_rgb']
@@ -3237,32 +3184,23 @@ class BaseImageIF(DataProductIF):
                             
                             for target_name in targets_dict.keys():
                                 target_dict = targets_dict[target_name]
-                                #self.msg_if.pub_debug("Rendering image with target_dict: " + str(target_dict)  )
-        
+                                #self.msg_if.pub_warn("Rendering image with target_dict: " + str(target_dict)  , throttle_s = 5)
 
-                                x_deg_offset = round(target_dict['x_deg_offset'] + 0.02, 1) 
+                                x_deg_offset = round(target_dict['x_deg_offset'] + 0.02, 1)
                                 x_ratio = ((self.width_deg/2) - x_deg_offset)/self.width_deg
-                                x_offset_ratio = (x_ratio - 0.5)
-                                x_scale = (width/self.width_org)
-                                x_offset_pixel = int((x_offset_ratio * self.width_org))
-                                x_pixel = int((width/2) + x_offset_pixel)
-                                #self.msg_if.pub_debug("Rendering target x: " + str([x_deg_offset,x_ratio,x_offset_ratio,x_scale,x_offset_pixel,x_pixel])  , throttle_s = 5)
-
+                                x_pixel = int((width/2) + ((x_ratio - 0.5) * width))
 
                                 y_deg_offset = round(target_dict['y_deg_offset'] + 0.02, 1)
                                 y_ratio = ((self.height_deg/2) + y_deg_offset)/self.height_deg
-                                y_offset_ratio = -1 * (0.5 - y_ratio)
-                                y_scale = (height/self.height_org)
-                                y_offset_pixel = int((y_offset_ratio * self.height_org))
-                                y_pixel = int((height/2) + y_offset_pixel)
+                                y_pixel = int((height/2) + ((y_ratio - 0.5) * height))
 
-
-                                pixel = [x_pixel,y_pixel]
-                                pixel_adj = copy.deepcopy(pixel)
-                                x_pixel_offset_adj = pixel[0]
-                                y_pixel_offset_adj = pixel[1]
+                               
+                                pixel_adj = copy.deepcopy([x_pixel,y_pixel])
+                                x_pixel_offset_adj = x_pixel
+                                y_pixel_offset_adj = y_pixel
                                 x_ratio_adj = copy.deepcopy(x_ratio)
                                 y_ratio_adj = copy.deepcopy(y_ratio)
+
 
 
                                 r_deg = 0
@@ -3270,25 +3208,39 @@ class BaseImageIF(DataProductIF):
                                 y_deg = 0
                                 if self.live_adjust_dict['live_adjust_enabled'] == True:
                                     r_deg = self.live_adjust_dict['live_adjust_rotate_deg']
-                                    x_deg = -1 * self.live_adjust_dict['live_adjust_x_deg']
-                                    y_deg = -1 * self.live_adjust_dict['live_adjust_y_deg']
+                                    x_deg = self.live_adjust_dict['live_adjust_x_deg']
+                                    y_deg = self.live_adjust_dict['live_adjust_y_deg']
                                 if self.stabilize_enabled == True and self.caps_dict['has_stabilize']:
                                     r_deg = r_deg + self.stabilize_rotate_deg
                                 if r_deg != 0 or x_deg != 0 or y_deg != 0:
-                                    # x_ratio_adj = x_ratio_adj + (width / 2) * ( x_deg / (self.width_deg / 2)) / width
-                                    # y_ratio_adj = y_ratio_adj + (height / 2) * (y_deg / (self.height_deg / 2)) / height
+                                    x_ratio_adj = x_ratio_adj - (width / 2) * ( x_deg / (width_deg / 2)) / width
+                                    y_ratio_adj = y_ratio_adj - (height / 2) * (y_deg / (height_deg / 2)) / height
                                     deg_adj =  r_deg
                                     x_pixel_offset_adj =  (x_ratio_adj * width) - (width / 2) 
                                     y_pixel_offset_adj =  (y_ratio_adj * height) - (height / 2)
                                     [x_pixel_offset_adj,y_pixel_offset_adj] = nepi_utils.rotate_point(x_pixel_offset_adj,y_pixel_offset_adj,deg_adj)
                                     x_pixel_offset_adj = int(x_pixel_offset_adj)
                                     y_pixel_offset_adj = int(y_pixel_offset_adj)
-                                    x_ratio_adj = (x_pixel_offset_adj + (width / 2)) / width  + (width / 2) * ( x_deg / (self.width_deg / 2)) / width
-                                    y_ratio_adj= (y_pixel_offset_adj + (height / 2)) / height + (height / 2) * (y_deg / (self.height_deg / 2)) / height
+                                    x_ratio_adj = (x_pixel_offset_adj + (width / 2)) / width
+                                    y_ratio_adj= (y_pixel_offset_adj + (height / 2)) / height
                                     pixel_adj = [int(x_ratio_adj * width), int(y_ratio_adj * height)]
-                                [x_pixel,y_pixel] = pixel_adj   
+                                [x_pixel,y_pixel] = pixel_adj  
 
-                                #self.msg_if.pub_debug("Rendering target y: " + str([y_deg_offset,y_ratio,y_offset_ratio,y_scale,y_offset_pixel,y_pixel])  , throttle_s = 5)
+                                if x_pixel < 0:
+                                    x_pixel = 0
+                                if x_pixel > width:
+                                    x_pixel = width
+
+                                if y_pixel < 0:
+                                    y_pixel = 0
+                                if y_pixel > height:
+                                    y_pixel = height
+
+                                try:
+                                    self.targets_dict[target_name]['x_pixel'] = x_pixel
+                                    self.targets_dict[target_name]['y_pixel'] = y_pixel
+                                except:
+                                    pass
 
 
                                 target_rbg = target_dict['color_rgb']
@@ -3771,10 +3723,10 @@ class BaseImageIF(DataProductIF):
         self.drag_pixel = None
         self.drag_window = None
 
-        if self.width_org > 10 and self.height_org > 10:
+        if self.width_adj > 10 and self.height_adj > 10:
             # Update Ratios
-            xr_ratio = pixel[0] / self.width_org
-            yr_ratio = pixel[1] / self.height_org
+            xr_ratio = pixel[0] / self.width_adj
+            yr_ratio = pixel[1] / self.height_adj
             wrs = copy.deepcopy(self.controls_dict['window_ratios'])
 
             xr_len = wrs[1] - wrs[0]
@@ -4359,36 +4311,6 @@ class BaseImageIF(DataProductIF):
             self.node_if.set_param(self.node_if_prefix +  'overlays_dict', self.overlays_dict)
 
 
-    def add_crosshair_pixels(self, x_pixel, y_pixel, name = None, color_rgb = None, msg_str = '', rotate_deg = 0):
-        """Append a crosshair overlay at pixel location.
-
-        Args:
-            x pixel, y pixel, crosshair name str.
-        """
-        x_ratio = float(x_pixel / self.width_org) 
-        y_ratio = float(y_pixel / self.height_org)
-        x_deg =  -1 * round(  ((x_ratio - 0.5) * self.width_deg),1)
-        y_deg = round(  ((y_ratio - 0.5) * self.height_deg),1)  
-        self.add_crosshair_degs(x_deg, y_deg, name, color_rgb, msg_str, rotate_deg)
-
-
-    def add_crosshair_ratios(self, x_ratio, y_ratio, name = None, color_rgb = None, msg_str = '', rotate_deg = 0):
-        """Append a crosshair overlay at pixel location.
-
-        Args:
-            x pixel, y pixel, crosshair name str.
-        """
-        x_ratio = nepi_utils.check_ratio(x_ratio)
-        y_ratio = nepi_utils.check_ratio(y_ratio)
-
-
-
-        x_deg = -1 * round(  ((x_ratio - 0.5) * self.width_deg),1)
-        y_deg = round(  ((y_ratio - 0.5) * self.height_deg),1)  
-
-
-        self.msg_if.pub_debug("Adding Crosshair ratio to degs: " + str([x_ratio,y_ratio,x_deg,y_deg]) , throttle_s = 5)
-        self.add_crosshair_degs(x_deg, y_deg, name, color_rgb, msg_str,rotate_deg)
 
 
     def add_crosshair_degs(self, x_deg, y_deg, name = None, color_rgb = None, msg_str = '', rotate_deg = 0):
@@ -4603,31 +4525,6 @@ class BaseImageIF(DataProductIF):
         if self.node_if is not None:
             self.node_if.set_param(self.node_if_prefix +  'overlays_dict', self.overlays_dict)
 
-
-    def add_target_pixels(self, x_pixel, y_pixel, name = None, color_rgb = None, msg_str = '', rotate_deg = 0):
-        """Append a target overlay at pixel location.
-
-        Args:,
-            x pixel, y pixel, target name str.
-        """
-        x_ratio = float(x_pixel / self.width_org) 
-        y_ratio = float(y_pixel / self.height_org)
-        x_deg =  -1 * round(  ((x_ratio - 0.5) * self.width_deg),1)
-        y_deg = round(  ((y_ratio - 0.5) * self.height_deg),1)  
-        self.add_target_degs(x_deg, y_deg, name, color_rgb, msg_str, rotate_deg = rotate_deg)
-
-
-    def add_target_ratios(self, x_ratio, y_ratio, name = None, color_rgb = None, msg_str = '', rotate_deg = 0):
-        """Append a target overlay at pixel location.
-
-        Args:
-            x pixel, y pixel, target name str.
-        """
-        x_ratio = nepi_utils.check_ratio(x_ratio)
-        y_ratio = nepi_utils.check_ratio(y_ratio)
-        x_deg =  -1 * round(  ((x_ratio - 0.5) * self.width_deg),1)
-        y_deg = round(  ((y_ratio - 0.5) * self.height_deg),1)  
-        self.add_target_degs(x_deg, y_deg, name, color_rgb, msg_str, rotate_deg = rotate_deg)
 
 
     def add_target_degs(self, x_deg, y_deg, name = None, color_rgb = None, msg_str = '', rotate_deg = 0):
@@ -4943,7 +4840,7 @@ class BaseImageIF(DataProductIF):
         img_height_ar = cv2_shape_ar[0]
         self.aspect_ratio = (img_width_ar / img_height_ar)
         self.aspect_x_offset = int((img_width - img_width_ar)/2)
-        self.aspect_y_offset = int((img_height - img_height_ar)/2)
+        self.aspect_y_offset = -1 * int((img_height - img_height_ar)/2)
         
         return cv2_img
         
@@ -5023,9 +4920,10 @@ class BaseImageIF(DataProductIF):
                 cv2_img = nepi_img.rotate_degrees(cv2_img,live_adjust_rotate_deg)
         
             ###### Translation Update
-            
-            shift_x_pixels = -1 * math.floor((width * live_adjust_x_deg/self.width_deg))
-            shift_y_pixels = -1 * math.floor((height * live_adjust_y_deg/self.height_deg))
+            width_deg = self.get_width_deg()
+            height_deg = self.get_height_deg()
+            shift_x_pixels = -1 * math.floor((width * live_adjust_x_deg/width_deg))
+            shift_y_pixels = -1 * math.floor((height * live_adjust_y_deg/height_deg))
 
 
 
@@ -5058,7 +4956,7 @@ class BaseImageIF(DataProductIF):
                 # pt_transform = navpose_dict.get('pt_transform',nepi_nav.BLANK_TRANFORM_DICT)
                 # pan_deg = navpose_dict.get('pan_deg',0) + transform('yaw_deg') + pt_transform('yaw_deg')
                 
-                [ar,ap,ayw]  = nepi_nav.rotate_enu_angles([roll_deg, -1 * pitch_deg, 0 ],-1 * yaw_deg,'z')
+                [ar,ap,ayw]  = nepi_utils.rotate_angles([roll_deg, -1 * pitch_deg, 0 ],-1 * yaw_deg,'z')
                 stab_adjust_rotate_deg = ar
                 #self.msg_if.pub_warn("Stabilize Calc degrees: " + str([roll_deg, pitch_deg, yaw_deg, stab_adjust_rotate_deg ]) , throttle_s = 5)
             else:
@@ -5087,22 +4985,26 @@ class BaseImageIF(DataProductIF):
         width = self.width_proc
         height = self.height_proc
 
+        width_deg = self.get_width_deg_current()
+        height_deg = self.get_height_deg_current()
 
-        pixel = [int(msg.click.x   + self.x_offset + self.aspect_x_offset), int(msg.click.y   + self.y_offset + self.aspect_y_offset)]
+        pixel = [int(msg.click.x   + self.x_offset), int(msg.click.y   + self.y_offset)]
         color_bgr = (msg.click.b,msg.click.g,msg.click.r,msg.click.a)
         click_count = msg.click_count
 
 
-        x_ratio = float(pixel[0] / max(1,self.width_proc)) 
-        y_ratio = float(pixel[1] / max(1,self.height_proc))
-
-        x_pixel_offset_adj = pixel[0]
-        y_pixel_offset_adj = pixel[1]
+        x_ratio = float(pixel[0] / max(1,width)) 
+        y_ratio = float(pixel[1] / max(1,height))
 
         x_ratio_adj = copy.deepcopy(x_ratio)
         y_ratio_adj = copy.deepcopy(y_ratio)
 
+        x_pixel_offset_adj = (x_ratio * width) - (width/2)
+        y_pixel_offset_adj = (y_ratio * height) - (height/2)
+
         pixel_adj = copy.deepcopy(pixel)
+
+
 
         r_deg = 0
         x_deg = 0
@@ -5114,8 +5016,8 @@ class BaseImageIF(DataProductIF):
         if self.stabilize_enabled == True and self.caps_dict['has_stabilize']:
             r_deg = r_deg + self.stabilize_rotate_deg
         if r_deg != 0 or x_deg != 0 or y_deg != 0:
-            x_ratio_adj = x_ratio_adj + (width / 2) * ( x_deg / (self.width_deg / 2)) / width
-            y_ratio_adj = y_ratio_adj + (height / 2) * (y_deg / (self.height_deg / 2)) / height
+            x_ratio_adj = x_ratio_adj + (width / 2) * ( x_deg / (width_deg / 2)) / width
+            y_ratio_adj = y_ratio_adj + (height / 2) * (y_deg / (height_deg / 2)) / height
             deg_adj =  -1 * r_deg
             x_pixel_offset_adj =  (x_ratio_adj * width) - (width / 2) 
             y_pixel_offset_adj =  (y_ratio_adj * height) - (height / 2)
@@ -5125,32 +5027,29 @@ class BaseImageIF(DataProductIF):
             x_ratio_adj = (x_pixel_offset_adj + (width / 2)) / width
             y_ratio_adj= (y_pixel_offset_adj + (height / 2)) / height
             pixel_adj = [int(x_ratio_adj * width), int(y_ratio_adj * height)]
-        pixel = pixel_adj        
+        pixel = pixel_adj  
 
-        
-        image_fov_horz = self.width_deg
-        image_fov_vert = self.height_deg
-        pixel_vert_angle_deg = 0
-        pixel_horz_angle_deg = 0
-        object_loc_x_ratio_from_center = 0
-        object_loc_y_ratio_from_center = 0
-        if width > 10 and height > 10 and image_fov_horz > 10 and image_fov_vert > 10:
-            object_loc_x_ratio_from_center = float(pixel[0] - width/2) / float(width/2)
-            object_loc_y_ratio_from_center = float(pixel[0] - height/2) / float(height/2)
-            pixel_vert_angle_deg = (object_loc_y_ratio_from_center * float(image_fov_vert/2))
-            pixel_horz_angle_deg = - (object_loc_x_ratio_from_center * float(image_fov_horz/2))
-        angles = [pixel_horz_angle_deg,pixel_vert_angle_deg]
 
+        horz_angle_deg = 0
+        vert_angle_deg = 0
+        if self.width_deg > 10 and self.height_deg > 10 and self.width_org > 10 and self.height_org > 10:
+            horz_angle_deg = -1 * (x_pixel_offset_adj / self.width_org) * self.width_deg
+            vert_angle_deg = (y_pixel_offset_adj / self.height_org) * self.height_deg
+        angles = [horz_angle_deg,vert_angle_deg]
         
-        # self.msg_if.pub_debug("Got mouse click pixel" )
-        # self.msg_if.pub_debug("Click Pixels: " + str([msg.click.x,msg.click.y]) )
-        # self.msg_if.pub_debug("Pixel Offsets: " + str([self.x_offset,self.y_offset]) )
         
-        # self.msg_if.pub_debug("Orig H/W: " + str([self.width_org,self.height_org]) )
-        # self.msg_if.pub_debug("Proc H/W: " + str([self.width_proc,self.height_proc]) )
-        # self.msg_if.pub_debug("Pixel Ratios: " + str([x_ratio,y_ratio]) )
-        # self.msg_if.pub_debug("Pixels Offset_Adj: " + str([x_pixel_offset_adj,y_pixel_offset_adj]) )
-        # self.msg_if.pub_debug("Pixel Ratios Adj: " + str([x_ratio_adj,y_ratio_adj])
+        # self.msg_if.pub_warn("##############" )
+        # self.msg_if.pub_warn("Got mouse click pixel" )
+        # self.msg_if.pub_warn("Click Pixels: " + str([msg.click.x,msg.click.y]) )
+        # self.msg_if.pub_warn("Using Pixel Width Height: " + str([width, height]) )
+        # self.msg_if.pub_warn("Using Deg Width Height: " + str([width_deg, height_deg]) )
+        # self.msg_if.pub_warn("Pixel Offsets: " + str([self.x_offset,self.y_offset]) )
+        
+        # self.msg_if.pub_warn("Pixel Ratios: " + str([x_ratio,y_ratio]) )
+        # self.msg_if.pub_warn("Pixels Offset_Adj: " + str([x_pixel_offset_adj,y_pixel_offset_adj]) )
+        # self.msg_if.pub_warn("Pixel Ratios Adj: " + str([x_ratio_adj,y_ratio_adj]))
+        # self.msg_if.pub_warn("Pixel Adj: " + str(pixel))
+        # self.msg_if.pub_warn("Angles Adj: " + str(angles))
 
 
 
@@ -5175,12 +5074,12 @@ class BaseImageIF(DataProductIF):
                             if self.zoom_ratio < 0.01:
                                 click_color_rgb = self.overlays_dict['crosshairs_color_rgb']
                                 click_name = 'click'
-                                self.add_crosshair_ratios(x_ratio_adj,y_ratio_adj, color_rgb = click_color_rgb, name = click_name)
+                                self.add_crosshair_degs(horz_angle_deg,vert_angle_deg, color_rgb = click_color_rgb, name = click_name)
             elif self.click_target_enabled == True and click_count == 1:
                             if self.zoom_ratio < 0.01:
                                 click_color_rgb = self.overlays_dict['targets_color_rgb']
                                 click_name = 'click'
-                                self.add_target_ratios(x_ratio_adj,y_ratio_adj, color_rgb = click_color_rgb, name = click_name)
+                                self.add_target_degs(horz_angle_deg,vert_angle_deg, color_rgb = click_color_rgb, name = click_name)
             else:
                     if click_count == 1:
                         #self.msg_if.pub_debug("Single Click setting pixel value: " + str(pixel) )
@@ -5587,10 +5486,6 @@ class BaseImageIF(DataProductIF):
         enabled = msg.data
         self.set_overlay_crosshair_names(enabled)
 
-    def _setrOverlayCrosshairPixelsCb(self,msg):
-        enabled = msg.data
-        self.set_overlay_crosshair_pixels(enabled)
-        
 
     def _setrOverlayCrosshairDegreesCb(self,msg):
         enabled = msg.data
@@ -5600,36 +5495,6 @@ class BaseImageIF(DataProductIF):
         enabled = msg.data
         self.set_overlay_crosshair_text(enabled)
 
-
-    def _addCrosshairPixelCb(self,msg):
-        name = msg.name
-        if name != '':
-            name = 'Crosshair'
-        x_px = msg.x_pixel
-        x_ratio = nepi_utils.check_ratio(x_px/self.width_org)
-        y_px = msg.y_pixel
-        y_ratio = nepi_utils.check_ratio(y_px/self.height_org)
-        r = msg.r
-        g = msg.g
-        b = msg.b
-        rotate_deg = msg.rotate_deg
-        msg_str = msg.msg_str
-        #self.click_crosshair_enabled = False
-        self.add_crosshair_ratios(x_ratio, y_ratio, name = name, color_rgb = (r,g,b), msg_str = msg_str, rotate_deg = rotate_deg)
-
-    def _addCrosshairRatiosCb(self,msg):
-        name = msg.name
-        if name != '':
-            name = 'Crosshair'
-        x_ratio = msg.x_ratio
-        y_ratio = msg.y_ratio
-        r = msg.r
-        g = msg.g
-        b = msg.b
-        rotate_deg = msg.rotate_deg
-        msg_str = msg.msg_str
-        #self.click_crosshair_enabled = False
-        self.add_crosshair_ratios(x_ratio, y_ratio, name = name, color_rgb = (r,g,b), msg_str = msg_str, rotate_deg = rotate_deg)
 
 
     def _addCrosshairDegreesCb(self,msg):
@@ -5710,36 +5575,6 @@ class BaseImageIF(DataProductIF):
         enabled = msg.data
         self.set_overlay_target_text(enabled)
 
-
-    def _addTargetPixelCb(self,msg):
-        name = msg.name
-        if name != '':
-            name = 'Target'
-        x_px = msg.x_pixel
-        x_ratio = nepi_utils.check_ratio(x_px/self.width_org)
-        y_px = msg.y_pixel
-        y_ratio = nepi_utils.check_ratio(y_px/self.height_org)
-        r = msg.r
-        g = msg.g
-        b = msg.b
-        rotate_deg = msg.rotate_deg
-        msg_str = msg.msg_str
-        #self.click_target_enabled = False
-        self.add_target_ratios(x_ratio, y_ratio, name = name, color_rgb = (r,g,b), msg_str = msg_str, rotate_deg = rotate_deg)
-
-    def _addTargetRatiosCb(self,msg):
-        name = msg.name
-        if name != '':
-            name = 'Target'
-        x_ratio = msg.x_ratio
-        y_ratio = msg.y_ratio
-        r = msg.r
-        g = msg.g
-        b = msg.b
-        rotate_deg = msg.rotate_deg
-        msg_str = msg.msg_str
-        #self.click_target_enabled = False
-        self.add_target_ratios(x_ratio, y_ratio, name = name, color_rgb = (r,g,b), msg_str = msg_str, rotate_deg = rotate_deg)
 
 
     def _addTargetDegreesCb(self,msg):

@@ -1135,7 +1135,7 @@ class SettingsIF(NodeIF):
         settings_params_dict = nepi_controls.get_params_dict(self.settings_if_dict)
         if self.node_if is not None and self.save_params == True:
             settings_params_dict = self.get_param('settings')            
-        #self.msg_if.pub_warn("INIT SETTINGS PARAMS", data = settings_params_dict, color = 'BLUE' )
+        self.msg_if.pub_debug("INIT SETTINGS PARAMS", data = settings_params_dict, color = 'BLUE' )
 
 
         init_settings_dict = self.getSettingsDict()
@@ -1146,26 +1146,32 @@ class SettingsIF(NodeIF):
             if isinstance(settings_params_dict,dict):
                 for setting_name in settings_params_dict.keys():
                     if setting_name in init_settings_dict.keys():
+                        current_value = nepi_controls.get_value(init_settings_dict, setting_name)
                         setting_value = settings_params_dict[setting_name]
-                        # set_value's fourth parameter is `index`, not a second
-                        # copy of the value: passing setting_value twice would use the
-                        # value as an array index into itself.
-                        init_settings_dict = nepi_controls.set_value(init_settings_dict, setting_name, setting_value)
+                        #self.msg_if.pub_warn("INIT CHECKING SETTING", data = [setting_name,current_value,setting_value], color = 'ORANGE' )
+                        if current_value != setting_value:
+
+                            # set_value's fourth parameter is `index`, not a second
+                            # copy of the value: passing setting_value twice would use the
+                            # value as an array index into itself.
+                            init_settings_dict = nepi_controls.set_value(init_settings_dict, setting_name, setting_value)
         else:
             init_settings_dict = dict()
 
-        self.settings_if_dict = init_settings_dict
+        self.settings_if_dict = copy.deepcopy(init_settings_dict)
 
+        self.msg_if.pub_debug("INIT SETTINGS VALUES", data = nepi_controls.get_values_dict(self.settings_if_dict), color = 'GREEN' )
+        
 
         if do_updates == True:
             current_dict = self.getSettingsDict()
-            #self.msg_if.pub_warn("INIT CURRENT VALUES", data = nepi_controls.get_values_dict(current_dict), color = 'GREEN' )
+            #self.msg_if.pub_warn("INIT UPDATING SETTINGS VALUES", data = nepi_controls.get_values_dict(self.settings_if_dict), color = 'GREEN' )
             for setting_name in self.settings_if_dict.keys():
                 setting_value = nepi_controls.get_value(self.settings_if_dict, setting_name)
                 current_value = nepi_controls.get_value(current_dict, setting_name)
-                #self.msg_if.pub_warn("Init Checking Setting : " + str([setting_name,current_value,setting_value]) )
+                #self.msg_if.pub_warn("Init Checking Setting : " + str([setting_name,current_value,setting_value]) , color = 'BLUE')
                 if setting_value != current_value:
-                    self.msg_if.pub_warn("Init Udating Setting : " + str([setting_name,current_value,setting_value]) )
+                    self.msg_if.pub_info("Init Updating Setting : " + str([setting_name,current_value,setting_value]) , color = 'BLUE')
                     try:
                         if self.callback_arg is None:
                             [success, msg, settings_dict] = self.setSettingFunction(setting_name, setting_value)
@@ -1174,12 +1180,12 @@ class SettingsIF(NodeIF):
                         if success == False:
                             self.msg_if.pub_warn("Init Update Setting Failed: " + str([setting_name,setting_value,msg]) )
                         if settings_dict is not None:
-                            self.settings_if_dict = copy.deepcopy(settings_dict)
+                            self.settings_if_dict[setting_name]['value'] = settings_dict[setting_name]['value']
                     except Exception as e:
                         self.msg_if.pub_warn("Init setSettingFunction callback failed: " + str(e) )
                         success = False
                         msg = str(e)
-            
+
             self.save_params_dict()
             init_settings_values_dict = nepi_controls.get_values_dict(self.settings_if_dict)
             self.msg_if.pub_debug("INIT SETTINGS COMPLETE", data = init_settings_values_dict )
@@ -1205,7 +1211,8 @@ class SettingsIF(NodeIF):
         Returns:
             dict: setting name -> {'name', 'type', 'value'}.
         """
-        return nepi_controls.get_values_dict(self.getSettingsDict())
+        settings_dict = copy.deepcopy(nepi_controls.get_values_dict(self.settings_if_dict))
+        return settings_dict
 
     def get_status_pub_msg(self):
         return self.get_status_msg()

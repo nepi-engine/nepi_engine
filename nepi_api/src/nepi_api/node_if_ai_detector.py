@@ -2589,8 +2589,8 @@ class AiDetectorIF:
         targeting_status_msg = TargetsStatus()
         targeting_status_msg.process_status = self.process_status_msg
         targeting_status_msg.process_status.namespace = self.targets_namespace
-        targeting_status_msg.available_classes = self.classes
-        targeting_status_msg.selected_classes = self.selected_classes
+        targeting_status_msg.available_classes = self.classes.sort()
+        targeting_status_msg.selected_classes = self.selected_classes.sort()
         targeting_status_msg.threshold_filter = self.threshold
         
         #self.msg_if.pub_debug("Publishing Targeting Status Msg: " + str(targeting_status_msg), throttle_s = 5)
