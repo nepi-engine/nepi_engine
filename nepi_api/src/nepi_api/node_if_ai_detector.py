@@ -2135,17 +2135,17 @@ class AiDetectorIF:
 
                 # Calculate target bearings
                 if source_topic in self.imgs_info_dict.keys():
-                    image_fov_vert = self.imgs_info_dict[source_topic]['height_deg']
-                    image_fov_horz = self.imgs_info_dict[source_topic]['width_deg']
-                    stabilize_rotate_deg = self.imgs_info_dict[source_topic]['stabilize_rotate_deg']
-                    live_adjust_rotate_deg = self.imgs_info_dict[source_topic]['live_adjust_rotate_deg']
-                    live_adjust_x_pixels = self.imgs_info_dict[source_topic]['live_adjust_x_pixels']
-                    live_adjust_x_degs = self.imgs_info_dict[source_topic]['live_adjust_x_degs']
-                    live_adjust_y_pixels = self.imgs_info_dict[source_topic]['live_adjust_y_pixels']
-                    live_adjust_y_degs = self.imgs_info_dict[source_topic]['live_adjust_y_degs']
+                    height_deg = self.imgs_info_dict[source_topic].get('height_deg',70)
+                    width_deg = self.imgs_info_dict[source_topic].get('width_deg',100)
+                    stabilize_rotate_deg = self.imgs_info_dict[source_topic].get('stabilize_rotate_deg',0)
+                    live_adjust_rotate_deg = self.imgs_info_dict[source_topic].get('live_adjust_rotate_deg',0)
+                    live_adjust_x_pixels = self.imgs_info_dict[source_topic].get('live_adjust_x_pixels',0)
+                    live_adjust_x_degs = self.imgs_info_dict[source_topic].get('live_adjust_x_degs',0)
+                    live_adjust_y_pixels = self.imgs_info_dict[source_topic].get('live_adjust_y_pixels',0)
+                    live_adjust_y_degs = self.imgs_info_dict[source_topic].get('live_adjust_y_degs',0)
                 else:
-                    image_fov_vert = 70
-                    image_fov_horz = 100
+                    height_deg = 70
+                    width_deg = 100
                     stabilize_rotate_deg = 0
                     live_adjust_rotate_deg = 0
                     live_adjust_x_pixels = 0
@@ -2153,19 +2153,28 @@ class AiDetectorIF:
                     live_adjust_y_pixels = 0
                     live_adjust_y_degs = 0
 
-                object_loc_y_pix = float(detect_dict['ymin'] + ((detect_dict['ymax'] - detect_dict['ymin']))  / 2) 
-                object_loc_x_pix = float(detect_dict['xmin'] + ((detect_dict['xmax'] - detect_dict['xmin']))  / 2)
-                object_loc_y_ratio_from_center = float(object_loc_y_pix - img_dict['image_height']/2) / float(img_dict['image_height']/2)
-                object_loc_x_ratio_from_center = float(object_loc_x_pix - img_dict['image_width']/2) / float(img_dict['image_width']/2)
-                vert_angle_deg = (object_loc_y_ratio_from_center * float(image_fov_vert/2))  + live_adjust_y_degs
-                horz_angle_deg = -1 * (object_loc_x_ratio_from_center * float(image_fov_horz/2))  - live_adjust_x_degs
-                #self.msg_if.pub_warn("Got target horz and vert", data =  [horz_angle_deg,vert_angle_deg], throttle_s = 10)
-                try:
-                    [target_yaw_deg,target_pitch_deg] = nepi_utils.rotate_point(horz_angle_deg,vert_angle_deg,stabilize_rotate_deg + live_adjust_rotate_deg)
-                except:
-                    [target_yaw_deg,target_pitch_deg] = [horz_angle_deg,vert_angle_deg]
+                width = img_dict['image_width']
+                height = img_dict['image_height']
 
-                #self.msg_if.pub_warn("Got target yaw and pitch", data =  [target_yaw_deg,target_pitch_deg], throttle_s = 10)
+                y_pixel = float(detect_dict['ymin'] + ((detect_dict['ymax'] - detect_dict['ymin']))  / 2) 
+                x_pixel = float(detect_dict['xmin'] + ((detect_dict['xmax'] - detect_dict['xmin']))  / 2)
+
+                y_offset = ((y_pixel/height) - 0.5) * height
+                x_offset = ((x_pixel/width) - 0.5) * width
+                
+                y_deg = (y_offset/height * float(height_deg))  + live_adjust_y_degs
+                x_deg = -1 * (x_offset/width * float(width_deg))  - live_adjust_x_degs
+                #self.msg_if.pub_warn("Got target horz and vert", data =  [x_deg,y_deg], throttle_s = 10)
+                [target_yaw_deg,target_pitch_deg] = [x_deg,y_deg]
+                rotate_deg = (stabilize_rotate_deg + live_adjust_rotate_deg)
+                if rotate_deg != 0:
+                    try:
+                        
+                        [target_yaw_deg,target_pitch_deg] = nepi_utils.rotate_point(x_deg,y_deg, rotate_deg)
+                    except Exception as e:
+                        self.msg_if.pub_warn("Failed to adjust rotation " + str(e), data =  [x_deg,y_deg,-1 *  rotate_deg], throttle_s = 10)
+
+                #self.msg_if.pub_warn("Got target yaw and pitch", data =  [width,height,x_pixel,y_pixel,x_offset,y_offset,x_deg,y_deg,rotate_deg,target_yaw_deg,target_pitch_deg], throttle_s = 10)
 
                 target_range_m = -999
                 if np_depth_map is not None:
@@ -2200,11 +2209,11 @@ class AiDetectorIF:
                     target_msg.confidence = detect_dict['prob']
 
                     # 2D Data Image Reference Frame
-                    target_msg.x_center_pixel = int(object_loc_x_pix)
-                    target_msg.x_center_deg = horz_angle_deg
+                    target_msg.x_center_pixel = int(x_pixel)
+                    target_msg.x_center_deg = x_deg
 
-                    target_msg.y_center_pixel = int(object_loc_y_pix)
-                    target_msg.y_center_deg = vert_angle_deg
+                    target_msg.y_center_pixel = int(y_pixel)
+                    target_msg.y_center_deg = y_deg
 
                     target_msg.xmin_pixel = detect_dict['xmin']
                     target_msg.xmax_pixel = detect_dict['xmax']
@@ -2589,11 +2598,11 @@ class AiDetectorIF:
         targeting_status_msg = TargetsStatus()
         targeting_status_msg.process_status = self.process_status_msg
         targeting_status_msg.process_status.namespace = self.targets_namespace
-        targeting_status_msg.available_classes = self.classes
-        targeting_status_msg.selected_classes = self.selected_classes
+        targeting_status_msg.available_classes = sorted(self.classes)
+        targeting_status_msg.selected_classes = sorted(self.selected_classes)
         targeting_status_msg.threshold_filter = self.threshold
         
-        #self.msg_if.pub_debug("Publishing Targeting Status Msg: " + str(targeting_status_msg), throttle_s = 5)
+        #self.msg_if.pub_warn("Publishing Targeting Status Msg: " + str(targeting_status_msg), throttle_s = 5)
         # TargetsStatus is published on <node_ns>/targets/status by TargetsIF
         targets_if = getattr(self, 'targets_if', None)
         if targets_if is not None:

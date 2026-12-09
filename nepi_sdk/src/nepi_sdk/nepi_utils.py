@@ -43,6 +43,8 @@ import pytz
 import datetime
 import ipaddress
 
+import numpy as np
+
 from pathlib import Path
 
 
@@ -1076,6 +1078,21 @@ def transform_point (x, y, degrees=0, x_shift=0, y_shift=0):
     return new_x, new_y
 
 
+def rotate_angles(rpy_vector, angle_deg, axis='z'):
+    theta = np.radians(angle_deg)
+    c, s = np.cos(theta), np.sin(theta)
+    
+    if axis == 'x': # East
+        R = np.array([[1, 0, 0], [0, c, -s], [0, s, c]])
+    elif axis == 'y': # North
+        R = np.array([[c, 0, s], [0, 1, 0], [-s, 0, c]])
+    elif axis == 'z': # Up
+        R = np.array([[c, -s, 0], [s, c, 0], [0, 0, 1]])
+    else:
+        raise ValueError("Axis must be 'x', 'y', or 'z'")
+    new_vector = np.dot(R, rpy_vector).tolist()
+
+    return new_vector
 
 
 ##################
