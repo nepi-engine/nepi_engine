@@ -1524,8 +1524,12 @@ class NodeIF:
                             if SYSTEM_TOPICS_STATUS_FIELDS[topic_key] == name and topic_key in self.node_topics_dict.keys():
                                 value = self.node_topics_dict[topic_key]['topic']
 
-                    # Try and Update status message value if found
-                    if value is not None:
+                    # Try and Update status message value if found. A method
+                    # is never a field value: ProcessIF's set_image_rate and
+                    # set_process_rate setters share their names with
+                    # ProcessStatus fields, and the bound method put in a
+                    # float32 field fails serialization
+                    if value is not None and not callable(value):
                         try:
                             setattr(self.status_msg, name, value)
                         except Exception as e:
@@ -1893,7 +1897,12 @@ class NodeIF:
         return if_status_msg
 
     def _nodeIFPublishStatus(self,timer):
-        self.publish_status()
+        # rospy.Timer ends this periodic timer's thread for good if the callback
+        # raises, which would silence the status topic until the node restarts
+        try:
+            self.publish_status()
+        except Exception as e:
+            self.msg_if.pub_warn("Failed to publish status: " + type(e).__name__ + ": " + str(e), throttle_s = 10)
     
 
 

@@ -318,9 +318,28 @@ class ProcessIF(NodeIF):
                 ):
 
 
-        ##############################  
+        # These mutables are class attributes, shared by every ProcessIF in the
+        # node until each instance gets its own copy here. Shared, one process's
+        # status message, config, callbacks and show flags are another's: Auto
+        # PT's auto, scan and track topics each published another's status.
+        # Copying from self keeps a subclass's own class-level defaults.
+        self.IF_DICT = dict(self.IF_DICT)
+        self.process_status_msg = copy.deepcopy(self.process_status_msg)
+        self.results_display_msg = copy.deepcopy(self.results_display_msg)
+        self.settings_init_dict = copy.deepcopy(self.settings_init_dict)
+        self.callback_dict = copy.deepcopy(self.callback_dict)
+        self.config_dict = copy.deepcopy(self.config_dict)
+        self.show_dict = copy.deepcopy(self.show_dict)
+        self.data_dict = copy.deepcopy(self.data_dict)
+        self.processes_controls_dict = copy.deepcopy(self.processes_controls_dict)
+        self.process_if_dict = copy.deepcopy(self.process_if_dict)
+        self.connected_source_topics = list(self.connected_source_topics)
+        self.process_times = list(self.process_times)
+        self.status_lock = threading.RLock()
+
+        ##############################
         # Update Class Variables
-        ##############################  
+        ##############################
 
         self.process_name = nepi_utils.get_clean_name(process_name)
 
@@ -510,8 +529,11 @@ class ProcessIF(NodeIF):
         #######################
 
         self.sprocess_param_name = self.node_if_prefix + 'selected_process'
-        self.processes_param_name = self.node_if_prefix + 'processes_dict'
-        self.settings_param_name = self.node_if_prefix + 'settings_dict'
+        # A param's name is also the attribute NodeIF.init_values() restores it
+        # onto, so each param is named after the attribute that holds its saved
+        # values, never after settings_dict or processes_dict (the controls dicts).
+        self.processes_param_name = self.node_if_prefix + 'processes_controls_dict'
+        self.settings_param_name = self.node_if_prefix + 'settings_controls_dict'
 
         params_dict = {
             'selected_process': {
@@ -519,13 +541,13 @@ class ProcessIF(NodeIF):
                 'namespace': self.namespace,
                 'factory_val': self.selected_process
             },
-            'processes_dict': {
-                'name': 'processes_dict',
+            'processes_controls_dict': {
+                'name': 'processes_controls_dict',
                 'namespace': self.namespace,
                 'factory_val': self.processes_controls_dict
             },
-            'settings_dict': {
-                'name': 'settings_dict',
+            'settings_controls_dict': {
+                'name': 'settings_controls_dict',
                 'namespace': self.namespace,
                 'factory_val': self.settings_controls_dict
             }
@@ -645,6 +667,25 @@ class ProcessIF(NodeIF):
     ###############################
     # NodeIF Class Override Methods
     ###############################
+
+    # The NodeIF status timer, the owning node's process loop and every command
+    # callback publish status. The message is rebuilt in place, field by field,
+    # and rospy serializes it inside publish, so an unlocked rebuild on one
+    # thread hands another a half-written message: a wrong-typed field fails
+    # serialization, and a list whose length changes goes out corrupt.
+    def get_status_msg(self):
+        """Rebuild and return the ProcessStatus message from the interface state.
+
+        Returns:
+            ProcessStatus: The status message this interface publishes.
+        """
+        with self.status_lock:
+            return super().get_status_msg()
+
+    def publish_status(self):
+        """Rebuild the ProcessStatus message and publish it on the status topic."""
+        with self.status_lock:
+            super().publish_status()
 
     def update_status_msg(self, status_msg):
         # A ProcessStatus status is the process status itself, built whole by get_process_status
@@ -1498,18 +1539,7 @@ class ProcessIF(NodeIF):
                         pass
 
                     # Update Results Pub Info
-                    try:
-                        results_pub_msg = self.process_module.RESULTS_PUB_MSG 
-                        results_pub_msg_class = results_pub_msg.__class__()
-                        results_pub_msg_type = results_pub_msg_class.__name__
-                    except Exception as e:
-                        results_pub_msg = None
-                        results_pub_msg_class = None
-                        results_pub_msg_type = None
-                    self.results_pub_msg = self.process_module.RESULTS_PUB_MSG
-                    self.results_pub_msg_class = results_pub_msg_class
-                    self.results_pub_msg_type = results_pub_msg_type
-                    self.has_results_pub = self.has_results_pub == True and self.results_pub_msg is not None
+                    self._loadResultsPubInfo()
                    
                         
                     # Update Avaialable Processes
@@ -1615,45 +1645,64 @@ class ProcessIF(NodeIF):
                         self.msg_if.pub_debug("Failed to call controls_updated_callback: " + str(e), throttle_s = 1) 
                         pass
 
+    def _loadResultsPubInfo(self):
+        # RESULTS_PUB_MSG is the results message class. Its type string and
+        # blank dict come from the module's RESULTS_PUB_TYPE and
+        # RESULTS_PUB_DICT, or from the class when the module leaves them out.
+        # _publishResults publishes nothing without all three.
+        msg_class = getattr(self.process_module, 'RESULTS_PUB_MSG', None)
+        msg_type = None
+        pub_dict = None
+        if msg_class is not None:
+            msg_type = getattr(self.process_module, 'RESULTS_PUB_TYPE', None)
+            if msg_type is None:
+                msg_type = msg_class._type
+            pub_dict = getattr(self.process_module, 'RESULTS_PUB_DICT', None)
+            if pub_dict is None:
+                pub_dict = nepi_sdk.convert_msg2dict(msg_class())
+        self.results_pub_msg = msg_class
+        self.results_pub_msg_class = msg_class
+        self.results_pub_msg_type = msg_type
+        self.results_pub_dict = copy.deepcopy(pub_dict)
+        self.has_results_pub = self.has_results_pub == True and msg_class is not None
+
     def _publishResults(self, results_dict, source_topic = ''):
-        results_pub_dict = self.results_pub_dict
-        if results_pub_dict is not None and results_dict is not None:
-            for key in results_pub_dict.keys():
-                if key in results_dict.keys():
-                    results_pub_dict[key] = results_dict[key]
+        if self.results_pub_dict is None or results_dict is None:
+            return
+        # Filled from a fresh copy each time, so no field of an earlier result
+        # carries into this one
+        results_pub_dict = copy.deepcopy(self.results_pub_dict)
+        for key in results_pub_dict.keys():
+            if key in results_dict.keys():
+                results_pub_dict[key] = results_dict[key]
 
+        if 'data_header' in results_pub_dict.keys():
+            process_timestamp = nepi_utils.get_time()
+            data_header = dict()
+            data_header['process_name'] = self.node_name
+            data_header['process_namespace'] = self.node_namespace
+            data_header['process_timestamp'] = process_timestamp
+            data_header['source_topic'] = source_topic
+            if 'timestamp' in results_dict.keys():
+                source_timestamp = results_dict['timestamp']
+            else:
+                source_timestamp = process_timestamp
+            data_header['source_timestamp'] = source_timestamp
+            for key in data_header.keys():
+                if key in results_pub_dict['data_header'].keys():
+                    results_pub_dict['data_header'][key] = data_header[key]
 
-            if 'data_header' in results_pub_dict.keys():
-                process_timestamp = nepi_utils.get_time()
-                data_header = dict()
-                data_header['process_name'] = self.node_name
-                data_header['process_namespace'] = self.node_namespace
-                data_header['process_timestamp'] = process_timestamp
-                data_header['source_topic'] = source_topic
-                if 'timestamp' in results_dict.keys():
-                    source_timestamp = results_dict['timestamp']
-                else:
-                    source_timestamp = process_timestamp
-                data_header['source_timestamp'] = source_timestamp
-                for key in data_header.keys():
-                    if key in results_pub_dict['data_header'].keys():
-                        results_pub_dict['data_header'][key] = data_header[key]
-
-
-
-
-                pub_msg = None
-                if self.results_pub_msg is not None and self.results_pub_msg_type is not None:
-                    try:          
-                        pub_msg = nepi_process.convert_results_pub_dict2msg(self.results_pub_msg, self.results_pub_msg_type, results_pub_dict)
-                    except:
-                        pass
-
-                    if self.node_if is not None and pub_msg is not None:
-                        self.node_if.publish_pub(self.node_if_prefix + 'results_pub', pub_msg) 
-                    else:
-                        self.msg_if.pub_debug("Failed to Pub. Results Msg is None: " + str([results_pub_dict, self.results_pub_msg]), throttle_s = 10 )
-                        pass
+        pub_msg = None
+        if self.results_pub_msg is not None and self.results_pub_msg_type is not None:
+            error = ''
+            try:
+                pub_msg = nepi_process.convert_results_pub_dict2msg(self.results_pub_msg, self.results_pub_msg_type, results_pub_dict)
+            except Exception as e:
+                error = ': ' + str(e)
+            if pub_msg is None:
+                self.msg_if.pub_warn("Results not published: conversion to " + str(self.results_pub_msg_type) + " failed" + error, throttle_s = 10)
+        if self.node_if is not None and pub_msg is not None:
+            self.node_if.publish_pub(self.node_if_prefix + 'results_pub', pub_msg)
 
 
 

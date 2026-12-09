@@ -60,6 +60,10 @@ logger = nepi_sdk.sdk_logger
 
 CONNECTED_TIMEOUT = 2
 
+# A subscribed source that stays silent this long gets its subscribers
+# re-created, in case the link itself broke (_resubscribeConnectSubs)
+SUBSCRIBE_RETRY_SEC = 10
+
 # Interface tokens that appear between a node namespace and its data products,
 # i.e. the namespace each device_if_*.py class creates under its node namespace
 # ('idx', 'ptx', 'lsx', 'npx', 'rbx', 'motors') plus the AI namespace. These are
@@ -113,6 +117,10 @@ class ConnectNodeIF(NodeIF):
     connected = False
     connected_topic = 'None'
     connect_msg = 'Not Selected'
+    # Topic _updaterCb last subscribed to, and when its subscribers were last
+    # (re)created
+    subscribed_topic = None
+    resubscribe_time = 0
 
     # Last topic whose connection was announced at warn level by
     # _announceConnected(). See that method for why a remembered topic rather than
@@ -588,6 +596,24 @@ class ConnectNodeIF(NodeIF):
     def unsubscribe_topic(self):
         pass
 
+    def _resubscribeConnectSubs(self):
+        # Re-create only the subscribers subscribe_topic() registered. A new
+        # subscriber gets the current publishers from the master as it registers,
+        # so this repairs a broken link without touching the publishers. Fresh
+        # entries are registered because _initializeSubs only builds a subscriber
+        # for an entry without a 'sub' key.
+        subs_dict = getattr(self, 'connect_topic_subs_dict', None)
+        if self.node_if is None or subs_dict is None or len(subs_dict) == 0:
+            return False
+        fresh_subs_dict = dict()
+        for sub_name in subs_dict.keys():
+            self.node_if.unregister_sub(sub_name)
+            fresh_subs_dict[sub_name] = {key: value for key, value in subs_dict[sub_name].items()
+                                         if key not in ['sub', 'sub_namespace']}
+        self.connect_topic_subs_dict = fresh_subs_dict
+        self.node_if.register_subs(fresh_subs_dict)
+        return True
+
 
     def unregister(self):
         success = False
@@ -771,9 +797,7 @@ class ConnectNodeIF(NodeIF):
             needs_publish = True
 
         ####################
-        if self.connected_topic is not None:
-            if self.connected_topic not in self.available_topics:
-                success = self.unsubscribe_topic()
+        cur_time = nepi_utils.get_time()
         # Honor auto_select_enabled here too, so a
         # consumer that disables auto-select (a pan/tilt pair, where auto-selecting
         # the first servo is guaranteed wrong for at least one axis) does not get one
@@ -782,9 +806,21 @@ class ConnectNodeIF(NodeIF):
             self.selected_topic = self.available_topics[0]
         needs_publish = True
 
+        # The subscription follows the selection, not the source's liveness.
+        # subscribe_topic() runs only when the selected topic changes or nothing is
+        # subscribed (connecting and connected both False, as unsubscribe_topic()
+        # leaves them). It tears down and re-creates every connect publisher, and
+        # a remote subscriber that sees a publisher vanish and return can end up
+        # never connected to it, so a source that is slow, quiet, gone or
+        # restarting keeps its subscription: ROS reconnects both sides when it
+        # publishes again.
+        subscribed = self.subscribed_topic == self.selected_topic and \
+                     (self.connecting == True or self.connected == True)
         was_connected = copy.deepcopy(self.connected)
-        if self.selected_topic in self.available_topics and self.connected_topic != selected_topic:
+        if self.selected_topic in self.available_topics and subscribed == False:
             success = self.subscribe_topic(self.selected_topic)
+            self.subscribed_topic = self.selected_topic
+            self.resubscribe_time = cur_time
         elif self.connect_if is not None:
             self.connected = self.connect_if.check_connection()
         elif self.selected_topic not in self.available_topics:
@@ -794,14 +830,22 @@ class ConnectNodeIF(NodeIF):
         # below, so it does not get clobbered False every cycle.
 
         ##################
-        cur_time = nepi_utils.get_time()
+        # Liveness only moves the connected flag. A subscribed source counts as
+        # connecting again until its next status. One that stays silent past
+        # SUBSCRIBE_RETRY_SEC has its subscribers re-created, in case the link broke.
         last_time = copy.deepcopy(self.last_status_time )
-        if self.connected == True:
-            if (cur_time - last_time) > CONNECTED_TIMEOUT:
-                self.connecting = False 
-                self.connected = False 
-                self.connected_topic = ''
-                self.status_msg = None
+        if self.connected == True and (cur_time - last_time) > CONNECTED_TIMEOUT:
+            self.connected = False
+            self.status_msg = None
+        if subscribed == True and self.connected == False:
+            self.connecting = True
+            if self.selected_topic in self.available_topics and \
+                    (cur_time - max(last_time, self.resubscribe_time)) > SUBSCRIBE_RETRY_SEC:
+                self.msg_if.pub_info("No status from " + str(self.selected_topic) + " for " +
+                                     str(round(cur_time - max(last_time, self.resubscribe_time))) +
+                                     " s, re-creating its subscribers", throttle_s = 30)
+                self._resubscribeConnectSubs()
+                self.resubscribe_time = cur_time
 
 
 

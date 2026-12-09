@@ -260,6 +260,11 @@ class NavPoseMgr(object):
     navposes_solution_dict = dict()
     navpose_pubs_published = False
 
+    # publish_status runs on the status timer, the updater, the connection and
+    # topic loops and every settings callback, and fills shared status messages,
+    # so one caller at a time
+    status_lock = threading.RLock()
+
     
 
     active_nodes = []
@@ -731,19 +736,27 @@ class NavPoseMgr(object):
     ### Navpose Mgr Functions
 
     def _updaterCb(self, timer):
-        self.updateNavposesData()
+        # Each manager loop re-arms itself even when a pass fails, so one bad pass
+        # (such as a frame deleted mid-pass) can never stop it for good
+        try:
+            self.updateNavposesData()
+        except Exception as e:
+            self.msg_if.pub_warn("Failed to update navpose frames: " + str(e), throttle_s = 10)
         nepi_sdk.start_timer_process(1.0, self._updaterCb, oneshot = True)
 
     def updateNavposesData(self):
 
-        self.navposes_settings_dict_lock.acquire()
-        navposes_settings_dict = copy.deepcopy(self.navposes_settings_dict)
-        navposes_source_times_dict = copy.deepcopy(self.navposes_source_times_dict)
-        navposes_init_times_dict = copy.deepcopy(self.navposes_init_times_dict)
-        navposes_update_times_dict = copy.deepcopy(self.navposes_update_times_dict)
-        navposes_offset_times_dict = copy.deepcopy(self.navposes_offset_times_dict)
-        navposes_reset_times_dict = copy.deepcopy(self.navposes_reset_times_dict)
-        self.navposes_settings_dict_lock.release()
+        # Frames are added and removed from other threads. Every per-frame dict
+        # copied here gains and loses keys under this lock (addNavpose,
+        # resetFrameNavpose, removeNavpose), and a copy that overlapped such a
+        # change would raise.
+        with self.navposes_settings_dict_lock:
+            navposes_settings_dict = copy.deepcopy(self.navposes_settings_dict)
+            navposes_source_times_dict = copy.deepcopy(self.navposes_source_times_dict)
+            navposes_init_times_dict = copy.deepcopy(self.navposes_init_times_dict)
+            navposes_update_times_dict = copy.deepcopy(self.navposes_update_times_dict)
+            navposes_offset_times_dict = copy.deepcopy(self.navposes_offset_times_dict)
+            navposes_reset_times_dict = copy.deepcopy(self.navposes_reset_times_dict)
 
         frames = list(navposes_settings_dict.keys())
      
@@ -1085,7 +1098,7 @@ class NavPoseMgr(object):
         self.status_msg.navpose_frames_topics = navpose_topics
         self.status_msg.navpose_frames_solutions = navpose_solution_msg_list
 
-        for frame_name in self.navposes_settings_dict.keys():
+        for frame_name in list(self.navposes_settings_dict.keys()):
             try:
                 self.navposes_settings_dict[frame_name]['ready'] = True
             except:
@@ -1098,11 +1111,20 @@ class NavPoseMgr(object):
 
         ###########
         ## Update navposes data
-        if self.last_navposes_settings_dict != self.navposes_settings_dict:
+        with self.navposes_settings_dict_lock:
+            navposes_settings_now = copy.deepcopy(self.navposes_settings_dict)
+        if self.last_navposes_settings_dict != navposes_settings_now:
             self.publish_status()
             if self.node_if is not None:
+                # Adding, deleting or renaming a frame changes only these dicts and
+                # never writes them to the params, so they are written here before
+                # the save, or a deleted frame comes back at the next start
+                self.node_if.set_param('navposes_settings_dict', navposes_settings_now)
+                with self.navposes_fixed_dict_lock:
+                    navposes_fixed_now = copy.deepcopy(self.navposes_fixed_dict)
+                self.node_if.set_param('navposes_fixed_dict', navposes_fixed_now)
                 self.node_if.save_config()
-        self.last_navposes_settings_dict = copy.deepcopy(self.navposes_settings_dict)
+        self.last_navposes_settings_dict = navposes_settings_now
 
 
     def registerCompTopic(self, frame_name, comp_name, topic):
@@ -1217,7 +1239,8 @@ class NavPoseMgr(object):
         self.navposes_update_dict[frame_name] = copy.deepcopy(nepi_nav.BLANK_NAVPOSE_DICT)
         self.navposes_update_dict_lock.release()
 
-        navposes_fixed_dict = copy.deepcopy(self.navposes_fixed_dict)
+        with self.navposes_fixed_dict_lock:
+            navposes_fixed_dict = copy.deepcopy(self.navposes_fixed_dict)
         ### Update From Fixed Navpose
         navpose_fixed = copy.deepcopy(nepi_nav.BLANK_NAVPOSE_DICT)
         if frame_name in navposes_fixed_dict.keys():
@@ -1274,7 +1297,8 @@ class NavPoseMgr(object):
             self.navposes_settings_dict[frame_name] = info_dict_entry
             self.navposes_settings_dict_lock.release()
 
-            self.navposes_fixed_dict[frame_name] = navpose_fixed
+            with self.navposes_fixed_dict_lock:
+                self.navposes_fixed_dict[frame_name] = navpose_fixed
 
             
 
@@ -1284,9 +1308,8 @@ class NavPoseMgr(object):
 
 
 
-            self.navposes_settings_dict_lock.acquire()
-            info_dict_entry = copy.deepcopy(self.navposes_settings_dict[frame_name])
-            self.navposes_settings_dict_lock.release()
+            with self.navposes_settings_dict_lock:
+                info_dict_entry = copy.deepcopy(self.navposes_settings_dict[frame_name])
 
 
             self.msg_if.pub_debug("Updating navpose components for: " + str(frame_name) ) #+ ' : ' + str(info_dict_entry))
@@ -1393,11 +1416,11 @@ class NavPoseMgr(object):
         if new_name in self.navposes_settings_dict.keys():
             self.msg_if.pub_info("Rename target already exists: " + str(new_name))
             return
-        self.navposes_settings_dict_lock.acquire()
-        init_dict_entry = copy.deepcopy(self.navposes_settings_dict[old_name])
-        self.navposes_settings_dict_lock.release()
-        if old_name in self.navposes_fixed_dict.keys():
-            self.navposes_fixed_dict[new_name] = copy.deepcopy(self.navposes_fixed_dict[old_name])
+        with self.navposes_settings_dict_lock:
+            init_dict_entry = copy.deepcopy(self.navposes_settings_dict[old_name])
+        with self.navposes_fixed_dict_lock:
+            if old_name in self.navposes_fixed_dict.keys():
+                self.navposes_fixed_dict[new_name] = copy.deepcopy(self.navposes_fixed_dict[old_name])
         self.addNavpose(new_name, init_dict_entry=init_dict_entry, do_updates=False)
         self.removeNavpose(old_name)
         self.updateNavposesData()
@@ -1425,9 +1448,8 @@ class NavPoseMgr(object):
                 self.save_data_if.unregister_data_product(frame_name)
                 if frame_name in self.data_products_list:
                     self.data_products_list.remove(frame_name)
-            self.navposes_settings_dict_lock.acquire()
-            del self.navposes_settings_dict[frame_name]
-            self.navposes_settings_dict_lock.release()
+            with self.navposes_settings_dict_lock:
+                self.navposes_settings_dict.pop(frame_name, None)
             nepi_sdk.sleep(1)
 
             # Remove publishers
@@ -1441,24 +1463,31 @@ class NavPoseMgr(object):
                 del self.navposes_pubs_dict[frame_name]
             self.navposes_pubs_dict_lock.release()
 
-            # Remove all per-frame runtime dicts
-            self.navposes_update_dict_lock.acquire()
-            self.navposes_update_dict.pop(frame_name, None)
-            self.navposes_update_dict_lock.release()
+            # Remove all per-frame runtime dicts, each under the lock its readers
+            # copy it with. The states and times dicts are copied under the
+            # settings lock (updateNavposesData).
+            with self.navposes_update_dict_lock:
+                self.navposes_update_dict.pop(frame_name, None)
+            with self.navposes_init_dict_lock:
+                self.navposes_init_dict.pop(frame_name, None)
+            with self.navposes_offset_dict_lock:
+                self.navposes_offset_dict.pop(frame_name, None)
+            with self.navposes_reset_dict_lock:
+                self.navposes_reset_dict.pop(frame_name, None)
 
-            self.navposes_init_dict_lock.acquire()
-            self.navposes_init_dict.pop(frame_name, None)
-            self.navposes_init_dict_lock.release()
+            with self.navposes_settings_dict_lock:
+                for frame_dict in [self.navposes_init_states_dict, self.navposes_init_times_dict,
+                                   self.navposes_update_states_dict, self.navposes_update_times_dict,
+                                   self.navposes_offset_states_dict, self.navposes_offset_times_dict,
+                                   self.navposes_reset_states_dict, self.navposes_reset_times_dict,
+                                   self.navposes_source_states_dict, self.navposes_source_times_dict]:
+                    frame_dict.pop(frame_name, None)
 
-            self.navposes_init_states_dict.pop(frame_name, None)
-            self.navposes_init_times_dict.pop(frame_name, None)
-            self.navposes_update_states_dict.pop(frame_name, None)
-            self.navposes_update_times_dict.pop(frame_name, None)
-            self.navposes_source_states_dict.pop(frame_name, None)
-            self.navposes_source_times_dict.pop(frame_name, None)
-            self.navposes_solution_dict.pop(frame_name, None)
+            with self.navposes_solution_dict_lock:
+                self.navposes_solution_dict.pop(frame_name, None)
+            with self.navposes_fixed_dict_lock:
+                self.navposes_fixed_dict.pop(frame_name, None)
             self.navposes_pub_times_dict.pop(frame_name, None)
-            self.navposes_fixed_dict.pop(frame_name, None)
 
             self.updateNavposesData()
 
@@ -1499,25 +1528,29 @@ class NavPoseMgr(object):
     def resetFrameNavpose(self, frame_name):
         if frame_name in self.navposes_settings_dict.keys():
 
-            self.navposes_init_states_dict[frame_name] = copy.deepcopy(self.BLANK_STATES_DICT)
-            self.navposes_init_times_dict[frame_name] = copy.deepcopy(self.BLANK_TIMES_DICT)
-            self.navposes_init_dict[frame_name] = copy.deepcopy(nepi_nav.BLANK_NAVPOSE_DICT)
+            # A new frame adds keys to these dicts, so each is written under the
+            # lock its readers copy it with (the states and times dicts under the
+            # settings lock, as in removeNavpose)
+            with self.navposes_settings_dict_lock:
+                self.navposes_init_states_dict[frame_name] = copy.deepcopy(self.BLANK_STATES_DICT)
+                self.navposes_init_times_dict[frame_name] = copy.deepcopy(self.BLANK_TIMES_DICT)
+                self.navposes_update_states_dict[frame_name] = copy.deepcopy(self.BLANK_STATES_DICT)
+                self.navposes_update_times_dict[frame_name] = copy.deepcopy(self.BLANK_TIMES_DICT)
+                self.navposes_offset_states_dict[frame_name] = copy.deepcopy(self.BLANK_STATES_DICT)
+                self.navposes_offset_times_dict[frame_name] = copy.deepcopy(self.BLANK_TIMES_DICT)
+                self.navposes_reset_states_dict[frame_name] = copy.deepcopy(self.BLANK_STATES_DICT)
+                self.navposes_reset_times_dict[frame_name] = copy.deepcopy(self.BLANK_TIMES_DICT)
 
-
-            self.navposes_update_states_dict[frame_name] = copy.deepcopy(self.BLANK_STATES_DICT)
-            self.navposes_update_times_dict[frame_name] = copy.deepcopy(self.BLANK_TIMES_DICT)
-            self.navposes_update_dict[frame_name] = copy.deepcopy(nepi_nav.BLANK_NAVPOSE_DICT)
-
-            self.navposes_offset_states_dict[frame_name] = copy.deepcopy(self.BLANK_STATES_DICT)
-            self.navposes_offset_times_dict[frame_name] = copy.deepcopy(self.BLANK_TIMES_DICT)
-            self.navposes_offset_dict[frame_name] = copy.deepcopy(nepi_nav.BLANK_NAVPOSE_DICT)
-
-
-            self.navposes_reset_states_dict[frame_name] = copy.deepcopy(self.BLANK_STATES_DICT)
-            self.navposes_reset_times_dict[frame_name] = copy.deepcopy(self.BLANK_TIMES_DICT)
-            self.navposes_reset_dict[frame_name] = copy.deepcopy(nepi_nav.BLANK_NAVPOSE_DICT)
-
-            self.navposes_solution_dict[frame_name] = copy.deepcopy(nepi_nav.BLANK_NAVPOSE_DICT)
+            with self.navposes_init_dict_lock:
+                self.navposes_init_dict[frame_name] = copy.deepcopy(nepi_nav.BLANK_NAVPOSE_DICT)
+            with self.navposes_update_dict_lock:
+                self.navposes_update_dict[frame_name] = copy.deepcopy(nepi_nav.BLANK_NAVPOSE_DICT)
+            with self.navposes_offset_dict_lock:
+                self.navposes_offset_dict[frame_name] = copy.deepcopy(nepi_nav.BLANK_NAVPOSE_DICT)
+            with self.navposes_reset_dict_lock:
+                self.navposes_reset_dict[frame_name] = copy.deepcopy(nepi_nav.BLANK_NAVPOSE_DICT)
+            with self.navposes_solution_dict_lock:
+                self.navposes_solution_dict[frame_name] = copy.deepcopy(nepi_nav.BLANK_NAVPOSE_DICT)
             self.publish_status()
             self.updateNavposesData()
         else:
@@ -1828,10 +1861,12 @@ class NavPoseMgr(object):
         if navpose_dict is None:
             navpose_dict = copy.deepcopy(nepi_nav.BLANK_NAVPOSE_DICT)
         if frame_name in self.navposes_settings_dict.keys():
-            self.navposes_fixed_dict[frame_name] = navpose_dict
+            with self.navposes_fixed_dict_lock:
+                self.navposes_fixed_dict[frame_name] = navpose_dict
+                navposes_fixed_now = copy.deepcopy(self.navposes_fixed_dict)
             self.publish_status()
             if self.node_if is not None:
-                self.node_if.set_param('navposes_fixed_dict',self.navposes_fixed_dict)
+                self.node_if.set_param('navposes_fixed_dict',navposes_fixed_now)
                 self.node_if.save_config()
 
 
@@ -1841,11 +1876,10 @@ class NavPoseMgr(object):
 
 
     def get_navpose_dict(self, frame_name):
-        navpose_dict = None
-        if frame_name in self.navposes_solution_dict.keys():
-            self.navposes_solution_dict_lock.acquire() 
-            navpose_dict = copy.deepcopy(self.navposes_solution_dict[frame_name])
-            self.navposes_solution_dict_lock.release()
+        # Looked up under the lock: a frame deleted between a check and the read
+        # would raise with the lock held and stall the publish loop for good
+        with self.navposes_solution_dict_lock:
+            navpose_dict = copy.deepcopy(self.navposes_solution_dict.get(frame_name, None))
         return navpose_dict
 
     def get_navposes_dict(self):
@@ -1882,6 +1916,13 @@ class NavPoseMgr(object):
 
 
     def _updateConnectionsCb(self, timer):
+        try:
+            self._updateConnectionsWork()
+        except Exception as e:
+            self.msg_if.pub_warn("Failed to update navpose connections: " + str(e), throttle_s = 10)
+        nepi_sdk.start_timer_process(1.0, self._updateConnectionsCb, oneshot = True)
+
+    def _updateConnectionsWork(self):
         avail_topics = list(self.avail_topics_dict['all_topics_dict'].keys())
         registered_topics = copy.deepcopy(self.navpose_subs_registered)
         connecting_topics = copy.deepcopy(self.navpose_subs_connecting)
@@ -1912,10 +1953,15 @@ class NavPoseMgr(object):
         if pub_status == True:
             self.publish_status()
 
-        nepi_sdk.start_timer_process(1.0, self._updateConnectionsCb, oneshot = True)
-
 
     def _updateAvailTopicsCb(self,timer):
+        try:
+            self._updateAvailTopicsWork()
+        except Exception as e:
+            self.msg_if.pub_warn("Failed to update available navpose topics: " + str(e), throttle_s = 10)
+        nepi_sdk.start_timer_process(5.0, self._updateAvailTopicsCb, oneshot = True)
+
+    def _updateAvailTopicsWork(self):
         last_dict = copy.deepcopy(self.avail_topics_dict)
         all_topics_dict = dict()
         # Query fresh topic list directly from ROS master rather than using the cached
@@ -1932,7 +1978,6 @@ class NavPoseMgr(object):
         self.avail_topics_dict['all_topics_dict'] = all_topics_dict
         if self.avail_topics_dict != last_dict:
             self.publish_status()
-        nepi_sdk.start_timer_process(5.0, self._updateAvailTopicsCb, oneshot = True)
 
     def _setSyncTransformsCb(self,msg):
         enabled = msg.data
@@ -2089,7 +2134,8 @@ class NavPoseMgr(object):
         if topic not in self.navpose_subs_dict.keys():
             self.msg_if.pub_debug("Comp Sub Topic check in subs_dict: " + str(topic) + ' with message ' + str(self.navpose_subs_dict.keys()))
         else:
-            navposes_settings_dict = copy.deepcopy(self.navposes_settings_dict)
+            with self.navposes_settings_dict_lock:
+                navposes_settings_dict = copy.deepcopy(self.navposes_settings_dict)
             frame_names = list(self.navpose_subs_dict[topic]['subs_dict'].keys())
             #self.msg_if.pub_debug("Comp Sub Topic : " + str(topic) + ' got frame_names ' + str(frame_names))
             for frame_name in frame_names:
@@ -2337,34 +2383,36 @@ class NavPoseMgr(object):
     def _getPublishSaveDataWork(self):
         timestamp = nepi_utils.get_time()
 
-        navposes_fixed_dict = copy.deepcopy(self.navposes_fixed_dict)
+        # Frames come and go from other threads, so every shared dict is copied
+        # under its lock, and the pass works from those copies. _getPublishSaveDataCb
+        # keeps the loop running through an exception, so a lock must never be
+        # left held by one: hence with blocks, not acquire/release.
+        with self.navposes_fixed_dict_lock:
+            navposes_fixed_dict = copy.deepcopy(self.navposes_fixed_dict)
 
-        self.navposes_init_dict_lock.acquire()
-        navposes_init_dict = copy.deepcopy(self.navposes_init_dict)
-        self.navposes_init_dict_lock.release()
+        with self.navposes_init_dict_lock:
+            navposes_init_dict = copy.deepcopy(self.navposes_init_dict)
 
-        self.navposes_update_dict_lock.acquire()
-        navposes_update_dict = copy.deepcopy(self.navposes_update_dict)
-        self.navposes_update_dict_lock.release()    
+        with self.navposes_update_dict_lock:
+            navposes_update_dict = copy.deepcopy(self.navposes_update_dict)
 
-        self.navposes_offset_dict_lock.acquire()
-        navposes_offset_dict = copy.deepcopy(self.navposes_offset_dict)
-        self.navposes_offset_dict_lock.release() 
+        with self.navposes_offset_dict_lock:
+            navposes_offset_dict = copy.deepcopy(self.navposes_offset_dict)
 
-        self.navposes_reset_dict_lock.acquire()
-        navposes_reset_dict = copy.deepcopy(self.navposes_reset_dict)
-        self.navposes_reset_dict_lock.release()    
+        with self.navposes_reset_dict_lock:
+            navposes_reset_dict = copy.deepcopy(self.navposes_reset_dict)
 
 
         navposes_solution_msg = NavPoses()
         navposes_solution_msg.navpose_frames = []
         navposes_solution_msg.navposes = []
 
-        navposes_settings_dict = copy.deepcopy(self.navposes_settings_dict)
+        with self.navposes_settings_dict_lock:
+            navposes_settings_dict = copy.deepcopy(self.navposes_settings_dict)
 
         for frame_name in navposes_settings_dict.keys():
 
-            navpose_settings_dict = copy.deepcopy(self.navposes_settings_dict[frame_name])
+            navpose_settings_dict = navposes_settings_dict[frame_name]
 
             # Publish NavPose if Needed
             cur_time = nepi_utils.get_time()
@@ -2547,8 +2595,24 @@ class NavPoseMgr(object):
 
 
     def publish_status(self):
-        
-        self.status_msg.frame_nav_options = self.NAVPOSE_NAV_FRAME_OPTIONS 
+        """Publish the manager status, the navposes status and each frame's status.
+
+        Called from the 1 s status timer and from any thread that changes a
+        setting. A failed pass is logged and the next one runs normally. An
+        exception escaping the status timer would end it for good, silencing
+        every frame status, and every consumer of a frame would then report it
+        not connected.
+        """
+        with self.status_lock:
+            try:
+                self._publishStatusWork()
+            except Exception as e:
+                self.msg_if.pub_warn("Failed to publish navpose status: " + str(e), throttle_s = 10)
+
+
+    def _publishStatusWork(self):
+
+        self.status_msg.frame_nav_options = self.NAVPOSE_NAV_FRAME_OPTIONS
         self.status_msg.frame_nav = self.frame_nav
         self.status_msg.frame_alt_options = self.NAVPOSE_ALT_FRAME_OPTIONS
         self.status_msg.frame_alt = self.frame_alt
@@ -2573,7 +2637,8 @@ class NavPoseMgr(object):
             navpose_status_msg.frame_nav = self.frame_nav
             navpose_status_msg.frame_altitude = self.frame_alt
             navpose_status_msg.frame_depth = self.frame_depth
-            navposes_settings_dict = copy.deepcopy(self.navposes_settings_dict)
+            with self.navposes_settings_dict_lock:
+                navposes_settings_dict = copy.deepcopy(self.navposes_settings_dict)
             for frame_name in navposes_settings_dict.keys():
                 if frame_name in self.navposes_pubs_dict.keys():
                     navpose_status_msg.frame_name = frame_name

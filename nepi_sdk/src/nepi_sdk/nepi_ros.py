@@ -1750,8 +1750,28 @@ def publish_pub(publisher, msg):
       publisher.publish(msg)
       success = True
     except Exception as e:
+      resetPublisherBuffer(publisher)
       sdk_logger.log_debug("Failed to publish message: " + str(e), throttle_s = 5.0)
   return success
+
+def resetPublisherBuffer(publisher):
+  # rospy empties a publisher's serialization buffer only after a send, so a
+  # message that fails part way through serializing stays in it. The next
+  # message is written after those bytes and sent with them, starting with the
+  # zeroed length the failed one reserved. Every subscriber reads a 0 byte
+  # message, fails with "unpack requires a buffer of 4 bytes", and drops the
+  # connection for good.
+  try:
+    impl = publisher.impl
+    impl.acquire()
+    try:
+      if impl.buff is not None:
+        impl.buff.seek(0)
+        impl.buff.truncate(0)
+    finally:
+      impl.release()
+  except Exception:
+    pass
 
 
 # Function to get list of active topics
@@ -2029,19 +2049,13 @@ def msg_stamp_from_sec(time_sec = None):
 
 
 def sec_from_msg_stamp(msg_stamp):
+  # Computed, never joined as text: nsecs is a count, so 42000000 is 0.042 s,
+  # and str(secs) + '.' + str(nsecs) would read it as 0.42 s
   time_sec = 0.0
   if hasattr(msg_stamp,'secs'):
-    sec_str = str(msg_stamp.secs) + '.' + str(msg_stamp.nsecs)
-    time_sec = float(sec_str)
+    time_sec = float(msg_stamp.secs) + float(msg_stamp.nsecs) / 1e9
   elif isinstance(msg_stamp,int) == True:
-    msg_stamp_str = str(msg_stamp)
-    if len(msg_stamp_str) > 9:
-      sec_str = msg_stamp_str[0:-9]
-    else:
-      sec_str = '0'
-    dec_str = msg_stamp_str[-9:]
-    time_str = sec_str + '.' + dec_str
-    time_sec = float(time_str)
+    time_sec = float(msg_stamp // 1000000000) + float(msg_stamp % 1000000000) / 1e9
   return time_sec
 
 
@@ -2114,7 +2128,7 @@ def get_datetime_str_from_stamp(ros_stamp_msg):
   sec_str = time_part_2_valid_str(tm.tm_sec)
   date_str=(year_str + '-' + mon_str + '-' + day_str)
   time_str = (hr_str + min_str + sec_str)
-  ms_str= str(ros_stamp_msg.nsecs)[0:3]
+  ms_str= str(ros_stamp_msg.nsecs).zfill(9)[0:3]
   dt_str = (date_str + "T" + time_str + "." + ms_str)
   return dt_str
 

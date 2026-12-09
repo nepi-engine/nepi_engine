@@ -304,9 +304,9 @@ class ConnectDeviceIF(ConnectNodeIF):
     ###############################
 
     # Staleness (no status inside CONNECTED_TIMEOUT) is ConnectNodeIF._updaterCb's
-    # job: it runs that check, and also clears connected_topic so its next cycle
-    # tears down and resubscribes. A second copy here would race that chain, so this
-    # chain does none of it. A subclass that keeps device-specific state in step
+    # job: it clears connected and keeps the subscription, re-creating only its
+    # subscribers after a long silence. A second copy here would race that chain, so
+    # this chain does none of it. A subclass that keeps device-specific state in step
     # with the connection overrides this and calls super(), which re-arms it.
     def updaterCb(self,timer):
         nepi_sdk.start_timer_process(1.0, self.updaterCb, oneshot = True)

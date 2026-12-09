@@ -1164,21 +1164,21 @@ class SettingsIF(NodeIF):
                 setting_value = nepi_controls.get_value(self.settings_if_dict, setting_name)
                 current_value = nepi_controls.get_value(current_dict, setting_name)
                 #self.msg_if.pub_warn("Init Checking Setting : " + str([setting_name,current_value,setting_value]) )
-                if setting_value != current_value:
-                    self.msg_if.pub_warn("Init Udating Setting : " + str([setting_name,current_value,setting_value]) )
-                    try:
-                        if self.callback_arg is None:
-                            [success, msg, settings_dict] = self.setSettingFunction(setting_name, setting_value)
-                        else:
-                            [success, msg, settings_dict] = self.setSettingFunction(setting_name, setting_value, self.callback_arg)
-                        if success == False:
-                            self.msg_if.pub_warn("Init Update Setting Failed: " + str([setting_name,setting_value,msg]) )
-                        if settings_dict is not None:
-                            self.settings_if_dict = copy.deepcopy(settings_dict)
-                    except Exception as e:
-                        self.msg_if.pub_warn("Init setSettingFunction callback failed: " + str(e) )
-                        success = False
-                        msg = str(e)
+                # if setting_value != current_value:
+                #     self.msg_if.pub_warn("Init Udating Setting : " + str([setting_name,current_value,setting_value]) )
+                #     try:
+                #         if self.callback_arg is None:
+                #             [success, msg, settings_dict] = self.setSettingFunction(setting_name, setting_value)
+                #         else:
+                #             [success, msg, settings_dict] = self.setSettingFunction(setting_name, setting_value, self.callback_arg)
+                #         if success == False:
+                #             self.msg_if.pub_warn("Init Update Setting Failed: " + str([setting_name,setting_value,msg]) )
+                #         if settings_dict is not None:
+                #             self.settings_if_dict = copy.deepcopy(settings_dict)
+                #     except Exception as e:
+                #         self.msg_if.pub_warn("Init setSettingFunction callback failed: " + str(e) )
+                #         success = False
+                #         msg = str(e)
             
             self.save_params_dict()
             init_settings_values_dict = nepi_controls.get_values_dict(self.settings_if_dict)
