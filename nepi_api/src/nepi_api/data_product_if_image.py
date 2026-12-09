@@ -2784,9 +2784,19 @@ class BaseImageIF(DataProductIF):
             r_deg = r_deg + self.stabilize_rotate_deg
         if r_deg != 0:
             radians = math.radians(r_deg)       
-            new_w = width_deg *  math.cos(radians) + height_deg * math.sin(radians)
-            new_h = width_deg * math.sin(radians) + height_deg *  math.cos(radians)
-            [width_deg,height_deg] = [new_w,new_h]
+            new_w = self.width_adj *  math.cos(radians) + self.height_adj * math.sin(radians)
+            new_h = self.width_adj * math.sin(radians) + self.height_adj *  math.cos(radians)
+            new_w_deg = width_deg *  math.cos(radians) + height_deg * math.sin(radians)
+            new_h_deg = width_deg * math.sin(radians) + height_deg *  math.cos(radians)
+            
+            width_deg = new_w_deg
+            if new_w > self.width_org:
+                width_deg =  self.width_org / new_w * new_w_deg
+
+            height_deg = new_h_deg 
+            if new_h > self.height_org:
+                height_deg = self.height_org / new_h * new_h_deg
+
         return int(float(width_deg * self.width_adj / self.width_org)) 
 
     def get_width_deg_current(self):
@@ -2799,9 +2809,21 @@ class BaseImageIF(DataProductIF):
             r_deg = r_deg + self.stabilize_rotate_deg
         if r_deg != 0:
             radians = math.radians(r_deg)       
-            new_w = width_deg *  math.cos(radians) + height_deg * math.sin(radians)
-            new_h = width_deg * math.sin(radians) + height_deg *  math.cos(radians)
-            [width_deg,height_deg] = [new_w,new_h]
+
+            new_w = self.width_adj *  math.cos(radians) + self.height_adj * math.sin(radians)
+            new_h = self.width_adj * math.sin(radians) + self.height_adj *  math.cos(radians)
+            new_w_deg = width_deg *  math.cos(radians) + height_deg * math.sin(radians)
+            new_h_deg = width_deg * math.sin(radians) + height_deg *  math.cos(radians)
+            
+            width_deg = new_w_deg
+            if new_w > self.width_org:
+                width_deg =  self.width_org / new_w * new_w_deg
+
+            height_deg = new_h_deg 
+            if new_h > self.height_org:
+                height_deg = self.height_org / new_h * new_h_deg
+            
+
         return int(float(width_deg * self.width_proc / self.width_org)) 
 
     def setHeightDegCb(self, msg):
@@ -2841,9 +2863,19 @@ class BaseImageIF(DataProductIF):
             r_deg = r_deg + self.stabilize_rotate_deg
         if r_deg != 0:
             radians = math.radians(r_deg)       
-            new_w = width_deg *  math.cos(radians) + height_deg * math.sin(radians)
-            new_h = width_deg * math.sin(radians) + height_deg *  math.cos(radians)
-            [width_deg,height_deg] = [new_w,new_h]
+            new_w = self.width_adj *  math.cos(radians) + self.height_adj * math.sin(radians)
+            new_h = self.width_adj * math.sin(radians) + self.height_adj *  math.cos(radians)
+            new_w_deg = width_deg *  math.cos(radians) + height_deg * math.sin(radians)
+            new_h_deg = width_deg * math.sin(radians) + height_deg *  math.cos(radians)
+            
+            width_deg = new_w_deg
+            if new_w > self.width_org:
+                width_deg =  self.width_org / new_w * new_w_deg
+
+            height_deg = new_h_deg 
+            if new_h > self.height_org:
+                height_deg = self.height_org / new_h * new_h_deg
+
         return int(float(height_deg * self.height_adj / self.height_org)) 
 
     def get_height_deg_current(self):
@@ -2856,9 +2888,19 @@ class BaseImageIF(DataProductIF):
             r_deg = r_deg + self.stabilize_rotate_deg
         if r_deg != 0:
             radians = math.radians(r_deg)       
-            new_w = width_deg *  math.cos(radians) + height_deg * math.sin(radians)
-            new_h = width_deg * math.sin(radians) + height_deg *  math.cos(radians)
-            [width_deg,height_deg] = [new_w,new_h]
+            new_w = self.width_adj *  math.cos(radians) + self.height_adj * math.sin(radians)
+            new_h = self.width_adj * math.sin(radians) + self.height_adj *  math.cos(radians)
+            new_w_deg = width_deg *  math.cos(radians) + height_deg * math.sin(radians)
+            new_h_deg = width_deg * math.sin(radians) + height_deg *  math.cos(radians)
+            
+            width_deg = new_w_deg
+            if new_w > self.width_org:
+                width_deg =  self.width_org / new_w * new_w_deg
+
+            height_deg = new_h_deg 
+            if new_h > self.height_org:
+                height_deg = self.height_org / new_h * new_h_deg
+
         return int(float(height_deg * self.height_proc / self.height_org)) 
 
     def process_cv2_img(self, cv2_img):
