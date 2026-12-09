@@ -282,16 +282,16 @@ class BaseImageIF(DataProductIF):
     )
 
     BLANK_CROSSHAIR_DICT = dict(
-        x_deg_offset = 0,
-        y_deg_offset = 0,
+        x_offset_deg = 0,
+        y_offset_deg = 0,
         rotate_deg = 0,
         color_rgb = (0,255,0),
         msg_str = ''
     )
 
     BLANK_TARGET_DICT = dict(
-        x_deg_offset = 0,
-        y_deg_offset = 0,
+        x_offset_deg = 0,
+        y_offset_deg = 0,
         rotate_deg = 0,
         color_rgb = (0,255,0),
         msg_str = ''
@@ -3120,12 +3120,12 @@ class BaseImageIF(DataProductIF):
         
 
 
-                                x_deg_offset = round(crosshair_dict['x_deg_offset'] + 0.02, 1)
-                                x_ratio = ((self.width_deg/2) - x_deg_offset)/self.width_deg
+                                x_offset_deg = round(crosshair_dict['x_offset_deg'] + 0.02, 1)
+                                x_ratio = ((self.width_deg/2) - x_offset_deg)/self.width_deg
                                 x_pixel = int((width/2) + ((x_ratio - 0.5) * width))
 
-                                y_deg_offset = round(crosshair_dict['y_deg_offset'] + 0.02, 1)
-                                y_ratio = ((self.height_deg/2) + y_deg_offset)/self.height_deg
+                                y_offset_deg = round(crosshair_dict['y_offset_deg'] + 0.02, 1)
+                                y_ratio = ((self.height_deg/2) + y_offset_deg)/self.height_deg
                                 y_pixel = int((height/2) + ((y_ratio - 0.5) * height))
 
                                
@@ -3196,7 +3196,7 @@ class BaseImageIF(DataProductIF):
                                 if overlay_crosshair_pixels == True:
                                     overlay_text.append(str(x_pixel) + ',' + str(y_pixel))
                                 if overlay_crosshair_degrees == True:
-                                    overlay_text.append(str(round(x_deg_offset,0)) + ',' + str(round(y_deg_offset,0)))
+                                    overlay_text.append(str(round(x_offset_deg,0)) + ',' + str(round(y_offset_deg,0)))
                                 if overlay_crosshair_text == True and len(crosshair_msg) > 0:
                                     overlay_text.append(str(crosshair_msg))
 
@@ -3228,12 +3228,12 @@ class BaseImageIF(DataProductIF):
                                 target_dict = targets_dict[target_name]
                                 #self.msg_if.pub_warn("Rendering image with target_dict: " + str(target_dict)  , throttle_s = 5)
 
-                                x_deg_offset = round(target_dict['x_deg_offset'] + 0.02, 1)
-                                x_ratio = ((self.width_deg/2) - x_deg_offset)/self.width_deg
+                                x_offset_deg = round(target_dict['x_offset_deg'] + 0.02, 1)
+                                x_ratio = ((self.width_deg/2) - x_offset_deg)/self.width_deg
                                 x_pixel = int((width/2) + ((x_ratio - 0.5) * width))
 
-                                y_deg_offset = round(target_dict['y_deg_offset'] + 0.02, 1)
-                                y_ratio = ((self.height_deg/2) + y_deg_offset)/self.height_deg
+                                y_offset_deg = round(target_dict['y_offset_deg'] + 0.02, 1)
+                                y_ratio = ((self.height_deg/2) + y_offset_deg)/self.height_deg
                                 y_pixel = int((height/2) + ((y_ratio - 0.5) * height))
 
                                
@@ -3295,7 +3295,7 @@ class BaseImageIF(DataProductIF):
                                 if overlay_target_pixels == True:
                                     overlay_text.append(str(x_pixel) + ',' + str(y_pixel))
                                 if overlay_target_degrees == True:
-                                    overlay_text.append(str(round(x_deg_offset,0)) + ',' + str(round(y_deg_offset,0)))
+                                    overlay_text.append(str(round(x_offset_deg,0)) + ',' + str(round(y_offset_deg,0)))
                                 if overlay_target_text == True and len(target_msg) > 0:
                                     overlay_text.append(str(target_msg))
 
@@ -4382,8 +4382,8 @@ class BaseImageIF(DataProductIF):
         if color_rgb is None:
             color_rgb = self.overlays_dict['crosshairs_color_rgb']
         crosshair_dict = copy.deepcopy(self.BLANK_CROSSHAIR_DICT)
-        crosshair_dict['x_deg_offset'] = round(x_deg, 2)
-        crosshair_dict['y_deg_offset'] = round(y_deg, 2)
+        crosshair_dict['x_offset_deg'] = round(x_deg, 2)
+        crosshair_dict['y_offset_deg'] = round(y_deg, 2)
         crosshair_dict['color_rgb'] = color_rgb
         crosshair_dict['rotate_deg'] = rotate_deg
         crosshair_dict['msg_str'] = msg_str
@@ -4595,8 +4595,8 @@ class BaseImageIF(DataProductIF):
         if color_rgb is None:
             color_rgb = self.overlays_dict['targets_color_rgb']
         target_dict = copy.deepcopy(self.BLANK_CROSSHAIR_DICT)
-        target_dict['x_deg_offset'] = round(x_deg)
-        target_dict['y_deg_offset'] = round(y_deg)
+        target_dict['x_offset_deg'] = round(x_deg)
+        target_dict['y_offset_deg'] = round(y_deg)
         target_dict['color_rgb'] = color_rgb
         target_dict['rotate_deg'] = rotate_deg
         target_dict['msg_str'] = msg_str
