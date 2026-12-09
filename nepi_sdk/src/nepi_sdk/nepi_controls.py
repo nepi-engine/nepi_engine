@@ -1548,8 +1548,19 @@ def apply_update_msg( controls_dict, msg, debug = False):
       else:
         update_value = value
 
+    # An empty Selections value means select nothing (the RUI's None action).
+    # An empty list otherwise means the value was left out, so it is applied
+    # only when the message sets no other field: a message that left out its
+    # value and set nothing else would change nothing.
+    elif control_type == 'Selections' and index is None and \
+        msg.display_name == '' and msg.description == '' and \
+        msg.min_bound == '' and msg.max_bound == '' and \
+        msg.delta_bound == '' and msg.dir_bound == '' and \
+        len(msg.options) == 0:
+      update_value = []
+
     if debug == True:
-      logger.log_debug("Setting Update Msg value: " + str([name, update_value])) 
+      logger.log_debug("Setting Update Msg value: " + str([name, update_value]))
 
     # Bound before the branch: a rejected update skips it, and the debug log
     # below would then read an unassigned name (NameError, debug runs only).
