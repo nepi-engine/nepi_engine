@@ -205,7 +205,7 @@ class PTXActuatorIF(DeviceIF):
     current_position = [0.0,0.0]
     last_position = current_position
     position_times = [0.0,0.0]
-    speed_ratio = 0.5
+    speed_ratio = 1.0
     speed_pan_ratio = speed_ratio
     speed_tilt_ratio = speed_ratio
     set_max_dps_disabled = False
@@ -314,6 +314,13 @@ class PTXActuatorIF(DeviceIF):
             for control in controls:
                 if self.factory_controls_dict.get(control) != None and factoryControls.get(control) != None:
                     self.factory_controls_dict[control] = factoryControls[control]
+
+        # The factory speed, max unless the driver's factoryControls sets one,
+        # is the speed_ratios factory value, so a pan/tilt with no saved speed
+        # comes up at it. A saved speed still replaces it in initCb.
+        self.speed_ratio = nepi_utils.check_ratio(self.factory_controls_dict['speed_ratio'])
+        self.speed_pan_ratio = self.speed_ratio
+        self.speed_tilt_ratio = self.speed_ratio
 
         self.deviceResetCb = deviceResetCb
 
