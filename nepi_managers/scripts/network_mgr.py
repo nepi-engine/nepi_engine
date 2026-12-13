@@ -987,37 +987,39 @@ class NetworkMgr:
                     success = self.publish_status()
                     ### Update ETC Files
                     system_config = nepi_system.load_nepi_system_config()
-                    config_name = 'NEPI_ALIAS_IP_'
-                    ip_num = -1
+                    config_name = None
                     for i in range(10):
                         check_num = i + 1
-                        check_name = config_name + '_' + str(check_num)
+                        check_name = 'NEPI_ALIAS_IP' + '_' + str(check_num)
                         if system_config.get(check_name,"None") != check_name:
-                            ip_num = check_num
                             config_name = check_name
                             break
-                    ip_num = len(self.managed_ip_addrs) + 1
-                    nepi_system.update_nepi_system_config(config_name,addr)
-                    etc_update_script = self.NEPI_ETC_UPDATE_SCRIPTS_PATH + "/update_etc_wired_aliases.sh"
-                    subprocess.call([etc_update_script])
-                    nepi_sdk.sleep(1)
-                    self.nepi_config = self.get_nepi_system_config()
-                    ####################
-                    self.msg_if.pub_debug("Added IP address: " + str(addr))
+                    self.msg_if.pub_warn("Adding IP address: " + str(config_name) + " : " + str(addr))
+                    if config_name is not None:
+                        nepi_system.update_nepi_system_config(config_name,addr)
+                        self.msg_if.pub_warn("Updated NEPI System Config: " + str([config_name,addr]))
+                        nepi_sdk.sleep(1)
+                        self.msg_if.pub_warn("Calling NEPI Wired Alias Update Script")
+                        etc_update_script = self.NEPI_ETC_UPDATE_SCRIPTS_PATH + "/update_etc_wired_aliases.sh"
+                        subprocess.call([etc_update_script])
+                        nepi_sdk.sleep(1)
+                        self.nepi_config = self.get_nepi_system_config()
+                        ####################
+                        self.msg_if.pub_warn("Added IP address: " + str(addr))
 
-                    success = True
+                        success = True
                 else:
-                    self.msg_if.pub_debug("Unable to add IP address: " + str(addr))
+                    self.msg_if.pub_warn("Unable to add IP address: " + str(addr))
             else:
-                self.msg_if.pub_debug("IP address already in system: " + str(addr))
+                self.msg_if.pub_warn("IP address already in system: " + str(addr))
         else:
-            self.msg_if.pub_debug("Unable to add invalid/ineligible IP address: " + str(addr))
+            self.msg_if.pub_warn("Unable to add invalid/ineligible IP address: " + str(addr))
         return success
         
 
 
     def removeIpCb(self, addr_msg):
-        self.msg_if.pub_debug("Recieved Remove IP address: " + str(addr_msg.data))
+        self.msg_if.pub_warn("Recieved Remove IP address: " + str(addr_msg.data))
         addr = addr_msg.data
         self.remove_ip(addr)
 
@@ -1034,32 +1036,37 @@ class NetworkMgr:
                         success = self.publish_status()
                         ### Update ETC Files
                         system_config = nepi_system.load_nepi_system_config()
-                        config_name = 'NEPI_ALIAS_IP_'
+                        config_name = None
                         ip_num = -1
                         for i in range(10):
                             check_num = i + 1
-                            check_name = config_name + '_' + str(check_num)
-                            if system_config.get(check_name,"None") == check_name:
+                            check_name = 'NEPI_ALIAS_IP_' + str(check_num)
+                            if system_config.get(check_name,"None") == addr:
                                 ip_num = check_num
                                 config_name = check_name
                                 break
 
-                        if ip_num != -1:
-                            nepi_system.update_nepi_system_config(config_name,"NONE")
-                            etc_update_script = self.NEPI_ETC_UPDATE_SCRIPTS_PATH + "/update_etc_wired_aliases.sh"
-                            subprocess.call([etc_update_script])
-                            nepi_sdk.sleep(1)
-                            self.nepi_config = self.get_nepi_system_config()
-                            ####################
-                            self.msg_if.pub_debug("Removed IP address: " + str(addr))
-                            # if self.node_if is not None:
-                            #     self.node_if.set_param('managed_ip_addrs',self.managed_ip_addrs)
-                            # self.save_config()
-                            success = True
+                        self.msg_if.pub_warn("Removing IP address: " + str(config_name) + " : " + str(addr))
+                        if config_name is not None:
+                            if ip_num != -1:
+                                nepi_system.update_nepi_system_config(config_name,"NONE")
+                                self.msg_if.pub_warn("Updated NEPI System Config: " + str([config_name,"NONE"]))
+                                nepi_sdk.sleep(1)
+                                self.msg_if.pub_warn("Calling NEPI Wired Alias Update Script")
+                                etc_update_script = self.NEPI_ETC_UPDATE_SCRIPTS_PATH + "/update_etc_wired_aliases.sh"
+                                subprocess.call([etc_update_script])
+                                nepi_sdk.sleep(1)
+                                self.nepi_config = self.get_nepi_system_config()
+                                ####################
+                                self.msg_if.pub_warn("Removed IP address: " + str(addr))
+                                # if self.node_if is not None:
+                                #     self.node_if.set_param('managed_ip_addrs',self.managed_ip_addrs)
+                                # self.save_config()
+                                success = True
             else:
-                self.msg_if.pub_debug("Unable to remove invalid/ineligible IP address: " + str(addr))
+                self.msg_if.pub_warn("Unable to remove invalid/ineligible IP address: " + str(addr))
         else:
-            self.msg_if.pub_debug("IP address not found in system: " + str(addr))
+            self.msg_if.pub_warn("IP address not found in system: " + str(addr))
         return success
 
 
