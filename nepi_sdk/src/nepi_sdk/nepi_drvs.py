@@ -194,9 +194,10 @@ def refreshDriversDict(drivers_path,drvs_dict):
           get_options_dict = get_drvs_dict[driver_name]['DISCOVERY_DICT']['OPTIONS']
           for get_option_name in get_options_dict.keys():
             if get_option_name in options_dict.keys():
-              cur_value = options_dict[get_option_name]['value']
+              cur_value = options_dict[get_option_name].get('value',None)
               #logger.log_debug('Using current drv option value: ' + str(driver_name) +":"+ str(get_option_name) +":"+ str(cur_value))
-              get_drvs_dict[driver_name]['DISCOVERY_DICT']['OPTIONS'][get_option_name]['value'] = cur_value
+              if cur_value is not None:
+                get_drvs_dict[driver_name]['DISCOVERY_DICT']['OPTIONS'][get_option_name]['value'] = cur_value
           #logger.log_debug('Refreshed options ' + str(driver_name) +" : "+ str( get_drvs_dict[driver_name]['DISCOVERY_DICT']['OPTIONS'][get_option_name] ))
 
 
