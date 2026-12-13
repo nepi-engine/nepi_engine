@@ -403,8 +403,10 @@ def load_nepi_factory_config():
                 config_dict[key]=[]
     return config_dict
 
-def save_nepi_system_config(config_dict):
+def save_nepi_system_config(config_dict, config_file = None):
     target_file=SYSTEM_CONFIG_FILE
+    if config_file is not None:
+        target_file = config_file
     backup_file=NEPI_SYSTEM_CONFIG_FILE
     if os.path.exists(target_file) == False:
         folder=os.path.dirname(target_file)
@@ -420,7 +422,7 @@ def save_nepi_system_config(config_dict):
     success = nepi_utils.write_dict_to_file(config_dict, target_file)
     return success
 
-def update_nepi_system_configs(config_dict):
+def update_nepi_system_configs(config_dict, config_file = None):
     success=False
     logger.log_warn('Got System Configs update ' + str(config_dict))
     cur_config_dict=load_nepi_system_config()
@@ -429,7 +431,7 @@ def update_nepi_system_configs(config_dict):
             if key not in config_dict.keys():
                 config_dict[key] = cur_config_dict[key]
     logger.log_warn('Updating System Configs file with ' + str(config_dict))
-    success=save_nepi_system_config(config_dict)
+    success=save_nepi_system_config(config_dict, config_file = config_file)
     return config_dict
 
 def update_nepi_system_config(config_key, config_value, config_dict = None):

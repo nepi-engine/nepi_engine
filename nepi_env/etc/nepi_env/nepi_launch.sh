@@ -30,6 +30,20 @@ NEPI_UTILS=/home/nepi/.nepi_bash_utils
 echo "Sourcing NEPI Utils: ${NEPI_UTILS}"
 source $NEPI_UTILS
 
+sudo sudo mkdir ${SCFG}/patch 2>/dev/null
+patch_folder=${SCFG}/patch
+if [ -n "$(find "$patch_folder" -maxdepth 0 -type d -empty 2>/dev/null)" ]; then
+  echo "No NEPI patches found"
+else
+  echo "RSYNCing NEPI Patch"
+  cat "${patch_folder}/nepi_patch.txt" 2>/dev/null
+  sudo rsync -avhr ${SCFG}/patch/ /opt
+fi
+
+
+
+
+
 
 
 # nepi_count=$(process_count "nepi_engine")

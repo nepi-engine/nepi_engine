@@ -1014,7 +1014,11 @@ def get_params_dict(controls_dict):
       if control_name in CONTROLS_META_KEYS:
         continue
       control_value = get_value(controls_dict, control_name)
-      param = controls_dict[control_name].get('param',True)
+      try:
+        param = controls_dict[control_name].get('param',True)
+      except Exception as e:
+        #logger.log_warn("Failed to check for param: " + str(control_name), data = controls_dict)
+        pass
       if control_value is not None and param == True:
         controls_values_dict[control_name] = control_value
       else:

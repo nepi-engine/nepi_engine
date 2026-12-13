@@ -1267,7 +1267,7 @@ class SettingsIF(NodeIF):
             success = False
             msg = str(e)
         if settings_dict is not None:
-            self.settings_if_dict = copy.deepcopy(settings_dict)
+            self.settings_if_dict[setting_name]['value'] = settings_dict[setting_name]['value']
         else:
             self.msg_if.pub_debug("Setting update function returned None Settings Dict" )
         #self.msg_if.pub_debug("setSettingFunction returned: " + str(self.settings_if_dict) )

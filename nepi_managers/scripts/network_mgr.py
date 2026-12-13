@@ -986,7 +986,18 @@ class NetworkMgr:
                     self.found_ip_addrs.append(addr)
                     success = self.publish_status()
                     ### Update ETC Files
-                    nepi_system.update_nepi_system_config("NEPI_ALIAS_IPS",addr)
+                    system_config = nepi_system.load_nepi_system_config()
+                    config_name = 'NEPI_ALIAS_IP_'
+                    ip_num = -1
+                    for i in range(10):
+                        check_num = i + 1
+                        check_name = config_name + '_' + str(check_num)
+                        if system_config.get(check_name,"None") != check_name:
+                            ip_num = check_num
+                            config_name = check_name
+                            break
+                    ip_num = len(self.managed_ip_addrs) + 1
+                    nepi_system.update_nepi_system_config(config_name,addr)
                     etc_update_script = self.NEPI_ETC_UPDATE_SCRIPTS_PATH + "/update_etc_wired_aliases.sh"
                     subprocess.call([etc_update_script])
                     nepi_sdk.sleep(1)
@@ -1022,17 +1033,29 @@ class NetworkMgr:
                         self.found_ip_addrs.remove(addr)
                         success = self.publish_status()
                         ### Update ETC Files
-                        nepi_system.update_nepi_system_config("NEPI_ALIAS_IPS","NONE")
-                        etc_update_script = self.NEPI_ETC_UPDATE_SCRIPTS_PATH + "/update_etc_wired_aliases.sh"
-                        subprocess.call([etc_update_script])
-                        nepi_sdk.sleep(1)
-                        self.nepi_config = self.get_nepi_system_config()
-                        ####################
-                        self.msg_if.pub_debug("Removed IP address: " + str(addr))
-                        # if self.node_if is not None:
-                        #     self.node_if.set_param('managed_ip_addrs',self.managed_ip_addrs)
-                        # self.save_config()
-                        success = True
+                        system_config = nepi_system.load_nepi_system_config()
+                        config_name = 'NEPI_ALIAS_IP_'
+                        ip_num = -1
+                        for i in range(10):
+                            check_num = i + 1
+                            check_name = config_name + '_' + str(check_num)
+                            if system_config.get(check_name,"None") == check_name:
+                                ip_num = check_num
+                                config_name = check_name
+                                break
+
+                        if ip_num != -1:
+                            nepi_system.update_nepi_system_config(config_name,"NONE")
+                            etc_update_script = self.NEPI_ETC_UPDATE_SCRIPTS_PATH + "/update_etc_wired_aliases.sh"
+                            subprocess.call([etc_update_script])
+                            nepi_sdk.sleep(1)
+                            self.nepi_config = self.get_nepi_system_config()
+                            ####################
+                            self.msg_if.pub_debug("Removed IP address: " + str(addr))
+                            # if self.node_if is not None:
+                            #     self.node_if.set_param('managed_ip_addrs',self.managed_ip_addrs)
+                            # self.save_config()
+                            success = True
             else:
                 self.msg_if.pub_debug("Unable to remove invalid/ineligible IP address: " + str(addr))
         else:

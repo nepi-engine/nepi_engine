@@ -402,10 +402,10 @@ class ConfigMgr(object):
                     except Exception as e:
                         print(f"An error occurred: {e}")
 
-                self.msg_if.pub_info("Checking for Saved config for namespace: " + source_namespace + " params file: " + str(source_pathname))
+                self.msg_if.pub_debug("Checking for Saved config for namespace: " + source_namespace + " params file: " + str(source_pathname))
                 if True: #nepi_system.supports_all_config(source_namespace) == True:
                     source_pathname_all = self.get_config_pathname(source_path, source_namespace, all_config = True)
-                    self.msg_if.pub_info("Checking for ALL config for namespace: " + source_namespace + " params file: " + str(source_pathname_all))
+                    self.msg_if.pub_debug("Checking for ALL config for namespace: " + source_namespace + " params file: " + str(source_pathname_all))
                     if source_pathname_all is not None:
                         if os.path.exists(source_pathname_all):
                             try:
@@ -460,10 +460,10 @@ class ConfigMgr(object):
                 except Exception as e:
                     print(f"An error occurred: {e}")
 
-            self.msg_if.pub_info("Checking for Saved config for namespace: " + source_pathname + " params file: " + str(source_pathname))
+            self.msg_if.pub_debug("Checking for Saved config for namespace: " + source_pathname + " params file: " + str(source_pathname))
             if True: #nepi_system.supports_all_config(source_namespace) == True:
                 source_pathname_all = self.get_config_pathname(source_path, source_namespace, all_config = True)
-                self.msg_if.pub_info("Checking for ALL config for namespace: " + source_pathname + " params file: " + str(source_pathname_all))
+                self.msg_if.pub_debug("Checking for ALL config for namespace: " + source_pathname + " params file: " + str(source_pathname_all))
                 if source_pathname_all is not None:
                     if os.path.exists(source_pathname_all):
                         try:
@@ -494,26 +494,26 @@ class ConfigMgr(object):
         success = False
         source_pathnames = []
         for folder in config_folders:
-            self.msg_if.pub_info("Checking for Saved config for namespace: " + restore_namespace + " folder: " + str(folder))
+            self.msg_if.pub_debug("Checking for Saved config for namespace: " + restore_namespace + " folder: " + str(folder))
 
             if folder in self.config_folders.keys():
                 source_path = self.config_folders[folder]
 
                 # Restore config if exits
 
-                # self.msg_if.pub_info("Checking for Saved config for namespace: " + restore_namespace + " params file: " + str(source_pathname))
+                # self.msg_if.pub_debug("Checking for Saved config for namespace: " + restore_namespace + " params file: " + str(source_pathname))
                 source_pathname = self.get_config_pathname(source_path, restore_namespace)
                 if os.path.exists(str(source_pathname)):
                     source_pathnames.insert(0,source_pathname)
 
                 source_pathname_all = self.get_config_pathname(source_path, source_namespace, all_config = True)
-                # self.msg_if.pub_info("Checking for ALL config for namespace: " + restore_namespace + " params file: " + str(source_pathname_all))
+                # self.msg_if.pub_debug("Checking for ALL config for namespace: " + restore_namespace + " params file: " + str(source_pathname_all))
                 if os.path.exists(str(source_pathname_all)):
                         source_pathnames.insert(0,source_pathname_all)                    
 
         for source_pathname in source_pathnames:
             if os.path.exists(source_pathname):
-                self.msg_if.pub_info("Loading config for namespace: " + restore_namespace + " from: " + str(source_pathname))
+                #self.msg_if.pub_info("Loading config for namespace: " + restore_namespace + " from: " + str(source_pathname))
                 success = self.update_from_file(source_pathname, restore_namespace)
                 if success == True:
                     self.msg_if.pub_info("Loaded saved config for namespace: " + restore_namespace + " from: " + str(source_pathname))

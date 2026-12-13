@@ -145,7 +145,7 @@ class SystemMgr():
 
     # Seconds to wait for the host service to pick up an NEPI_UPDATE_CONFIG request,
     # and then to wait for the update it started to finish
-    UPDATE_START_WAIT_S = 10
+    UPDATE_START_WAIT_S = 30
     UPDATE_FINISH_WAIT_S = 300
 
     SYSTEM_SETTINGS_KEYS = []
@@ -255,7 +255,8 @@ class SystemMgr():
 
     system_settings_if = None
     settings_initialized = False
-    settings_values_dict = dict()
+    init_settings_dict = None
+    settings_values_dict = None
     #######################
     ### Node Initialization
     DEFAULT_NODE_NAME = "system_mgr" # Can be overwitten by luanch command
@@ -297,8 +298,6 @@ class SystemMgr():
         
         self.system_config = nepi_system.load_nepi_system_config()
         self.msg_if.pub_debug("Got System Config: " + str(self.system_config))
-        if self.system_config is None:
-            self.system_config = dict()
         if len(self.system_config.keys()) == 0:
             self.msg_if.pub_error("Failed to Read NEPI config file")
             nepi_sdk.signal_shutdown("Shutting Down: Failed to Read NEPI config file")
@@ -978,7 +977,12 @@ class SystemMgr():
             
 
             fw_str = self.get_fw_rev()
-            self.system_config = nepi_system.update_nepi_system_config('NEPI_VERSION',fw_str)
+            updated_config = nepi_system.update_nepi_system_config('NEPI_VERSION',fw_str)
+            if len(list(updated_config.keys())) == 0:
+                self.msg_if.pub_warn("Set NEPI_VERSION Failed to Load System Config")
+                #self.system_config = dict()
+            else:
+                self.system_config = copy.deepcopy(updated_config)
             self.status_msg.firmware_version = fw_str
 
 
@@ -1078,25 +1082,31 @@ class SystemMgr():
     def getSettingsFunction(self):
         config_dict = copy.deepcopy(self.system_config)
         settings_dict = dict()
-        if config_dict is not None:
+        if len(list(config_dict.keys())) == 0:
+            self.msg_if.pub_warn("System Config Not Loaded")
+        else:
             # Plain init dict handed to create_controls_dict, as the drivers do. A bare
             # BLANK_CONTROL_DICT copy has no 'length' key, which get_clean_value reads.
-            init_settings_dict = dict()
-            for key in config_dict.keys():
-                setting_dict = dict()
-                val = config_dict[key]
-                setting_dict['name'] = key
-                try:
-                    val_int = int(val)
-                    setting_dict['type'] = 'Int'
-                    setting_dict['default'] = val_int
-                except:
-                    val_str = str(val)
-                    setting_dict['type'] = 'String'
-                    setting_dict['default'] = val_str
+            if len(list(config_dict)) == 0:
+                #self.msg_if.pub_warn("Config Not Loaded Yet:", data = self.system_config )
+                return settings_dict()
+            settings_dict = nepi_controls.create_controls_dict(config_dict)
 
-                init_settings_dict[key] = setting_dict
-            settings_dict = nepi_controls.create_controls_dict(init_settings_dict)
+            config_enabled = []
+            for key in config_dict.keys():
+                if 'IP' not in key and key != 'NEPI_DEVICE_ID':
+                    settings_dict[key]['display_disabled'] = True
+                    #self.msg_if.pub_warn("Disabling System Setting: " + str(key))
+                elif self.init_settings_dict is None:
+                    config_enabled.append(key)
+                    
+            if self.init_settings_dict is None:
+                #self.msg_if.pub_warn("Got Init System Setting: " + str(settings_dict))
+                #self.msg_if.pub_info("Enabled System Settings: " + str(config_enabled))
+                self.init_settings_dict = copy.deepcopy(settings_dict)
+            if self.settings_values_dict is None:
+                self.settings_values_dict = nepi_controls.get_values_dict(settings_dict)
+                self.msg_if.pub_debug("Got INIT System Settings Values", data = self.settings_values_dict)
             self.settings_initialized = True
         return settings_dict
 
@@ -1104,18 +1114,24 @@ class SystemMgr():
       success = False
       msg = ""
       setting_str = setting_name + ":" + str(setting_value)
-      #self.msg_if.pub_debug("Got Config Setting Update: " + str(setting_str))
+      self.msg_if.pub_info("Got System Setting Update: " + str(setting_str))
+
+      if self.settings_values_dict is None:
+        self.getSettingsFunction()
+      settings_values_dict = copy.deepcopy(self.settings_values_dict)
       if setting_value is not None:
-        if setting_name not in self.settings_values_dict.keys():
-            self.settings_values_dict[setting_name] = setting_value
-        elif self.settings_values_dict[setting_name] != setting_value:
+        if setting_name not in settings_values_dict.keys():
+            msg = "System  Setting Not Found in Settings Dict: " + str(setting_name)
+            self.msg_if.pub_warn(msg, data = settings_values_dict )
+            return False, msg, self.getSettingsFunction()
+        elif settings_values_dict[setting_name] != setting_value:
             
             # NONE is the config file's sentinel for an unset entry and is the shipped
             # value for NEPI_GATEWAY_IP, NEPI_ALIAS_IP_2/3, and NEPI_NAV_IP, so it has to
             # survive the IP check or those keys can never be cleared once set.
             if 'IP' in setting_name and setting_value != self.CONFIG_NONE_VALUE:
                 if nepi_utils.is_valid_ip(setting_value) == False:
-                    msg = (self.node_name  + " Setting data" + setting_str + " is Not a valid IP address")
+                    msg = (self.node_name  + " System Setting data" + setting_str + " is Not a valid IP address")
                     self.add_info_string(msg, StampedString.PRI_HIGH)
                     return success, msg, self.getSettingsFunction()
             if 'NEPI_DEVICE_SN' == setting_name:
@@ -1124,22 +1140,24 @@ class SystemMgr():
                     self.add_info_string(msg, StampedString.PRI_HIGH)
                     return success, msg, self.getSettingsFunction()
 
-            #self.msg_if.pub_debug("Updating Config Setting File with: " + str([setting_name,setting_value]))
+            self.msg_if.pub_info("Updating System Setting: " + str([setting_name,setting_value]))
             self.system_config[setting_name] = setting_value
             self.settings_values_dict[setting_name] = setting_value
-            nepi_system.update_nepi_system_config(setting_name,setting_value)
+            # nepi_system.update_nepi_system_config(setting_name,setting_value)
             success = True
-            msg = ( self.node_name  + " UPDATED SETTINGS " + setting_str)   
+            msg = ( self.node_name  + "Run APPLY UPDATES to apply updated setting " + setting_str)   
       else:
-        msg = (self.node_name  + " Setting data" + setting_str + " is None")
-      #self.msg_if.pub_debug("Setting Update returned msg: " + str(msg))
+        msg = (self.node_name  + " System Setting data" + setting_str + " is None")
+      self.msg_if.pub_info("Update returned msg: " + str(msg))
       return success, msg, self.getSettingsFunction()
 
     def setNepiConfigsCb(self, msg):
         updating = copy.deepcopy(self.nepi_config_updating)
-        if updating == False:
+        if updating == True:
+            self.msg_if.pub_info("Update In Process. Changes not allowed at this time: " + str(msg))
+        else:
             self.nepi_config_updating = True
-            self.msg_if.pub_debug("Got Set Configs msg: " + str(msg))
+            self.msg_if.pub_info("Got Set Configs msg: " + str(msg))
             if self.system_settings_if is not None:
                 key_strs = msg.key_strs
                 value_strs = msg.value_strs
@@ -1158,11 +1176,17 @@ class SystemMgr():
               nepi_sdk.sleep(0.5)            
             self.msg_if.pub_info("Starting System Update Process")
             umsg = "Sending NEPI Update Request"
-            self.msg_if.pub_debug(str(umsg))
+            self.msg_if.pub_warn(str(umsg))
             self.status_msg.nepi_update_msg = umsg
             self.nepi_update_requested = True
             system_config = copy.deepcopy(self.system_config)
-            nepi_system.update_nepi_system_configs(system_config) 
+            settings_values_dict = copy.deepcopy(self.settings_values_dict)
+            for key in settings_values_dict.keys():
+                if key in system_config.keys():
+                    system_config[key] = settings_values_dict[key]
+            config_file = nepi_system.SYSTEM_CONFIG_FILE.replace('.yaml','.update')
+            self.msg_if.pub_info("Updating System Update Settings file: " + str(config_file))
+            nepi_system.update_nepi_system_configs(system_config,config_file = config_file) 
             nepi_sdk.sleep(1)
 
             ####################
@@ -1174,15 +1198,17 @@ class SystemMgr():
             timer = 0
             while (timer < self.UPDATE_START_WAIT_S):
                     timer = nepi_utils.get_time() - last_time
+                    self.msg_if.pub_warn("NEPI Config Updating: " + str(self.nepi_updating_config))
                     if self.nepi_updating_config == True:
                         success = True
                         umsg = 'NEPI Config Updating'
+                        
                         self.status_msg.nepi_update_msg = umsg
                         break
                     nepi_sdk.sleep(0.5)
-
+            self.msg_if.pub_warn("NEPI Config Updating at Time: " + str(self.nepi_updating_config), data = timer)
             if success == False:
-                self.msg_if.pub_debug(str(umsg))
+                self.msg_if.pub_warn(str(umsg))
                 self.status_msg.nepi_update_msg = umsg
             else:
                 # The host cleared the flag means the update finished. Bounded by the
@@ -1198,7 +1224,7 @@ class SystemMgr():
                 if self.nepi_updating_config == False:
                     success = True
                     umsg = 'NEPI Config Updated'
-            self.msg_if.pub_debug(str(umsg))
+            self.msg_if.pub_warn(str(umsg))
             self.status_msg.nepi_update_msg = umsg
             self.nepi_update_requested = False
             self.system_update_time = nepi_utils.get_time()
@@ -1207,9 +1233,11 @@ class SystemMgr():
                 nepi_sdk.sleep(1)
             updated_config = nepi_system.load_nepi_system_config()
             #self.msg_if.pub_warn("Got Updated System Config: " + str(updated_config))
-            if updated_config is None:
-                self.system_config = dict()
-            if self.system_settings_if is not None:
+            if len(list(updated_config.keys())) == 0:
+                self.msg_if.pub_warn("Set Device Failed to Load System Config")
+                #self.system_config = dict()               
+            elif self.system_settings_if is not None:
+                self.system_config = copy.deepcopy(updated_config)
                 for key in updated_config.keys():
                     self.system_settings_if.update_setting_value(key,updated_config[key])
             
@@ -1347,25 +1375,25 @@ class SystemMgr():
             netlist_text = netlist_text.replace('end_file','')
             self.status_msg.netlist_str = str(netlist_text)
 
-        nepi_service_running = True
-        nepi_updating_config = False
-        nepi_expanding_fs = False
-
-        # nepi_service_running = False
+        # nepi_service_running = True
         # nepi_updating_config = False
         # nepi_expanding_fs = False
-        # nepi_docker_config = nepi_system.load_nepi_docker_config()
-        # if nepi_docker_config is not None:
-        #     if 'NEPI_UPDATING_CONFIG' in nepi_docker_config.keys():
-        #         nepi_updating_config = nepi_docker_config['NEPI_UPDATING_CONFIG'] == 1
 
-        #     if 'NEPI_EXPANDING_FS' in nepi_docker_config.keys():
-        #         nepi_expanding_fs = nepi_docker_config['NEPI_EXPANDING_FS'] == 1
+        nepi_service_running = False
+        nepi_updating_config = False
+        nepi_expanding_fs = False
+        nepi_docker_config = nepi_system.load_nepi_docker_config()
+        if nepi_docker_config is not None:
+            if 'NEPI_UPDATING_CONFIG' in nepi_docker_config.keys():
+                nepi_updating_config = nepi_docker_config['NEPI_UPDATING_CONFIG'] == 1
 
-        #     if 'NEPI_SERVICE_RUNNING' in nepi_docker_config.keys():
-        #         nepi_service_running = nepi_docker_config['NEPI_SERVICE_RUNNING'] == 1
-        #         #Reset for next check
-        #         # nepi_docker_config = nepi_system.update_nepi_docker_config('NEPI_SERVICE_RUNNING', 0)
+            if 'NEPI_EXPANDING_FS' in nepi_docker_config.keys():
+                nepi_expanding_fs = nepi_docker_config['NEPI_EXPANDING_FS'] == 1
+
+            if 'NEPI_SERVICE_RUNNING' in nepi_docker_config.keys():
+                nepi_service_running = nepi_docker_config['NEPI_SERVICE_RUNNING'] == 1
+                #Reset for next check
+                # nepi_docker_config = nepi_system.update_nepi_docker_config('NEPI_SERVICE_RUNNING', 0)
 
         self.nepi_service_running = nepi_service_running
         self.status_msg.nepi_service_running = nepi_service_running
@@ -1991,15 +2019,16 @@ class SystemMgr():
         etc_update_script = self.NEPI_ETC_UPDATE_SCRIPTS_PATH + "/update_etc_hostname.sh"
         subprocess.call([etc_update_script])
         nepi_sdk.sleep(1)
-        self.system_config = nepi_system.load_nepi_system_config()
+        updated_config = nepi_system.load_nepi_system_config()
+        #self.msg_if.pub_warn("Got Updated System Config: " + str(updated_config))
+        if len(list(updated_config.keys())) == 0:
+            self.msg_if.pub_warn("Set Device Failed to Load System Config")
+            #self.system_config = dict()
+        else:
+            self.system_config = copy.deepcopy(updated_config)
+
         
         # if 'NEPI_HW_TPE' not in self.system_config.keys():
-        #     self.system_config = nepi_system.update_nepi_system_config('NEPI_HW_TYPE','unknown')
-        
-        # if 'NEPI_SW_DESC' not in self.system_config.keys():
-        #      self.system_config = nepi_system.update_nepi_system_config('NEPI_SW_DESC','unknown')
-
-
         self.msg_if.pub_info("Device ID Updated - Requires device reboot")
         self.add_info_string(
             "Device ID updated - Requires device reboot", StampedString.PRI_ELEVATED)
