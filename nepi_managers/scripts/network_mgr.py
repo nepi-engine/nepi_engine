@@ -1000,8 +1000,8 @@ class NetworkMgr:
                         config_name = None
                         for i in range(10):
                             check_num = i + 1
-                            check_name = 'NEPI_ALIAS_IP' + '_' + str(check_num)
-                            if system_config.get(check_name,"None") != check_name:
+                            check_name = 'NEPI_ALIAS_IP_' + str(check_num)
+                            if system_config.get(check_name,"NONE") == "NONE":
                                 config_name = check_name
                                 break
                         self.msg_if.pub_warn("Adding IP address: " + str(config_name) + " : " + str(addr))
@@ -1052,7 +1052,7 @@ class NetworkMgr:
                             for i in range(10):
                                 check_num = i + 1
                                 check_name = 'NEPI_ALIAS_IP_' + str(check_num)
-                                if system_config.get(check_name,"None") == addr:
+                                if system_config.get(check_name,"NONE") == addr:
                                     ip_num = check_num
                                     config_name = check_name
                                     break
