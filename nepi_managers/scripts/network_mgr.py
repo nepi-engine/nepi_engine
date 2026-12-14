@@ -482,7 +482,7 @@ class NetworkMgr:
         primary_ip_addr = ''
         managed_ip_addrs = []
         if last_system_status_str != self.system_status_str:
-            self.msg_if.pub_warn("Got Updated System Status: " + str(self.system_status_str))
+            #self.msg_if.pub_warn("Got Updated System Status: " + str(self.system_status_str))
             system_config = nepi_system.load_nepi_system_config()
             self.msg_if.pub_debug("Got Updated System Config: " + str(system_config))
             netlines = self.system_status_str.splitlines()
@@ -530,7 +530,7 @@ class NetworkMgr:
                 self.found_ip_addrs.append(self.recovery_ip_addr)   
 
             
-            self.msg_if.pub_warn("Got Upated Managed IPs: " + str(self.managed_ip_addrs))
+            #self.msg_if.pub_warn("Got Upated Managed IPs: " + str(self.managed_ip_addrs))
             if last_selected_wired_interface != self.selected_wired_interface or last_found_ip_addrs != self.found_ip_addrs:
                 system_config['NEPI_WIRED_INTERFACE'] = self.selected_wired_interface
                 system_config['NEPI_STATIC_IP'] = self.primary_ip_addr
@@ -702,11 +702,12 @@ class NetworkMgr:
             self.msg_if.pub_debug("Starting Init with Wifi AP Enabled: " + str(self.wifi_ap_enabled))
             self.msg_if.pub_debug("Starting Init with Wifi AP ssid: " + str(self.wifi_ap_ssid))
             self.msg_if.pub_debug("Starting Init with Wifi AP password: " + str(self.wifi_ap_passphrase))
-            
-            self.fFalse
+
+
             
 
             if do_updates == True:
+                self.update_config = True
                 pass
         
             #self.msg_if.pub_debug("Ending Init with Managed addrs: " + str(self.managed_ip_addrs))
