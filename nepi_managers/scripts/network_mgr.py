@@ -92,7 +92,7 @@ class NetworkMgr:
 
     last_networks = []
 
-    
+    update_config = True
     available_wired_interfaces = []
     selected_wired_interface = ''
     recovery_ip_addr = ''
@@ -148,7 +148,7 @@ class NetworkMgr:
     nepi_service_running = False
     in_container = False
     system_status_str = ''
-    ethernets =[]
+    found_ip_addrs =[]
     wifi =[] 
     gateways=[]  
     route=None
@@ -454,7 +454,7 @@ class NetworkMgr:
         # Complete Initialization
 
         nepi_sdk.start_timer_process(self.BANDWIDTH_MONITOR_PERIOD_S, self.bandwidthCheckCb)
-        #nepi_sdk.start_timer_process(1, self.networkIpCheckCb, oneshot = True)
+        nepi_sdk.start_timer_process(5, self.networkIpCheckCb)
         nepi_sdk.start_timer_process(1, self.internetCheckCb, oneshot = True)
         nepi_sdk.start_timer_process(1, self.wifiNetworkCheckCb, oneshot = True)
         nepi_sdk.start_timer_process(2, self.wifiClientCheckCb, oneshot = True)
@@ -471,29 +471,35 @@ class NetworkMgr:
         
     #######################
     def systemStatusCb(self,msg):
+        last_system_status_str = copy.deepcopy(self.system_status_str)
+        self.system_status_str = msg.system_status_str
         self.nepi_service_running = msg.nepi_service_running
         self.nepi_service_running
-        last_netlist_str = copy.deepcopy(self.system_status_str)
-        self.system_status_str = msg.system_status_str
-        if last_netlist_str != self.system_status_str:
-            config = copy.deepcopy(self.system_config)
-            self.msg_if.pub_debug("Got Updated Netlist: " + str(self.system_status_str))
+    
+        last_selected_wired_interface = copy.deepcopy(self.selected_wired_interface)
+        last_found_ip_addrs = copy.deepcopy(self.found_ip_addrs)
+        recovery_ip_addr = ''
+        primary_ip_addr = ''
+        managed_ip_addrs = []
+        if last_system_status_str != self.system_status_str:
+            self.msg_if.pub_warn("Got Updated System Status: " + str(self.system_status_str))
+            system_config = nepi_system.load_nepi_system_config()
+            self.msg_if.pub_debug("Got Updated System Config: " + str(system_config))
             netlines = self.system_status_str.splitlines()
 
 
-            NEPI_WIRED_INTERFACE = config.get('NEPI_WIRED_INTERFACE','NONE')
-            NEPI_RECOVERY_IP = config.get('NEPI_RECOVERY_IP','-999')
+            NEPI_WIRED_INTERFACE = system_config.get('NEPI_WIRED_INTERFACE','NONE')
+            NEPI_RECOVERY_IP = system_config.get('NEPI_RECOVERY_IP','-999')
         
             available_wired_interfaces = []
             selected_wired_interface = self.selected_wired_interface
-            recovery_ip_addr = ''
-            primary_ip_addr = ''
-            managed_ip_addrs = []            
+     
+
             for line in netlines:
                 if 'ethernet' in line:
                     values = line.strip().split(' | ')
                     if len(values) > 2:
-                        interface = values[3].strip().split('/')[0]
+                        interface = values[3].strip().split(',')[0]
                         available_wired_interfaces.append(interface)      
 
             if len(available_wired_interfaces) > 0:
@@ -501,19 +507,18 @@ class NetworkMgr:
                     selected_wired_interface = available_wired_interfaces[0]       
             for line in netlines:
 
-                recovery_ip = ''
                 if selected_wired_interface != 'NONE' and selected_wired_interface in line and 'ethernet' in line:
                     values = line.split(' | ')
                     if len(values) > 3:
-                        ethernets = values[4].strip().split('/')
-                        if len(ethernets) > 0:
-                            primary_ip_addr = ethernets[0].strip()
-                            ethernets.pop(0)
-                        for ip in ethernets:
-                            if ip == NEPI_RECOVERY_IP:
-                                recovery_ip_addr=ip.strip()
-                            else:
-                                managed_ip_addrs.append(ip.strip())
+                        found_ip_addrs = values[4].strip().split(',')
+            if len(found_ip_addrs) > 0:
+                primary_ip_addr = found_ip_addrs[0].strip()
+                found_ip_addrs.pop(0)
+            for ip in found_ip_addrs:
+                if ip == NEPI_RECOVERY_IP:
+                    recovery_ip_addr=ip.strip()
+                else:
+                    managed_ip_addrs.append(ip.strip())
             self.system_config = nepi_system.load_nepi_system_config()
             self.available_wired_interfaces = available_wired_interfaces
             self.selected_wired_interface = selected_wired_interface
@@ -523,6 +528,25 @@ class NetworkMgr:
             self.found_ip_addrs = [self.primary_ip_addr] + self.managed_ip_addrs
             if self.recovery_ip_addr != '':
                 self.found_ip_addrs.append(self.recovery_ip_addr)   
+
+            
+            self.msg_if.pub_warn("Got Upated Managed IPs: " + str(self.managed_ip_addrs))
+            if last_selected_wired_interface != self.selected_wired_interface or last_found_ip_addrs != self.found_ip_addrs:
+                system_config['NEPI_WIRED_INTERFACE'] = self.selected_wired_interface
+                system_config['NEPI_STATIC_IP'] = self.primary_ip_addr
+                for i in range(10):
+                    akey = 'NEPI_ALIAS_IP_' + str(i + 1)
+                    aip = 'NONE'
+                    if len(managed_ip_addrs) > i:
+                        if self.is_valid_ip(managed_ip_addrs[i]):
+                            aip = managed_ip_addrs[i]
+                    system_config[akey] = aip
+                #self.msg_if.pub_warn("Saving Updates to NEPI System Config: " + str(system_config))
+                if self.update_config == True:
+                    self.update_config == True
+                    nepi_system.update_nepi_system_configs(system_config, config_file = nepi_system.SYSTEM_CONFIG_FILE)
+                    # self.system_config = system_config
+
 
     def initCb(self, do_updates = False):
         self.available_wired_interfaces = [self.system_config.get('NEPI_WIRED_INTERFACE','NONE')]
@@ -535,7 +559,7 @@ class NetworkMgr:
         managed_ip_addrs=[]
         if self.system_config is not None:
             for i in range(10):
-                akey = 'NEPI_ALIAS_IP_' + str(i)
+                akey = 'NEPI_ALIAS_IP_' + str(i + 1)
                 if akey in self.system_config.keys():
                     if self.is_valid_ip(self.system_config.get(akey,'NONE')):
                         managed_ip_addrs.append(self.system_config[akey])
@@ -746,10 +770,8 @@ class NetworkMgr:
                 self.rx_byte_cnt_deque.append(rx_bytes)
 
 
-    # def networkIpCheckCb(self, timer):
-    #     #self.msg_if.pub_debug("Debugging: Entering Network Check process")       
-    #     nepi_sdk.start_timer_process(5, self.networkIpCheckCb, oneshot = True)
-
+    def networkIpCheckCb(self, timer):
+        self.system_status_str = ''   # Clear last msg
 
     def internetCheckCb(self, timer):
         #self.msg_if.pub_debug("Debugging: Entering Internet Check process")
@@ -1046,7 +1068,6 @@ class NetworkMgr:
                             subprocess.call([etc_update_script])
                             ####################
                             self.msg_if.pub_warn("Added IP address: " + str(addr))
-
                             success = True
                     else:
                         self.msg_if.pub_warn("Unable to add IP address: " + str(addr))

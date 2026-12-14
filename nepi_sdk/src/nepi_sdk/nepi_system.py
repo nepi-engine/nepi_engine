@@ -421,6 +421,7 @@ def save_nepi_system_config(config_dict, config_file = None):
             shutil.copyfile(backup_file, target_file)
         except Exception as e:
             print("Unable to copy file: " + str(e))
+    #logger.log_warn('Saving System Config: ' + str(target_file), data  = config_dict)
     success = nepi_utils.write_dict_to_file(config_dict, target_file)
     return success
 
@@ -430,19 +431,19 @@ def update_nepi_system_configs(config_dict, config_file = None):
     if config_file is not None:
         target_file = config_file
     success=False
-    logger.log_warn('Got System Configs update ' + str(config_dict))
+    logger.log_warn('Got System Configs update: ', data  = config_dict)
     cur_config_dict=load_nepi_system_config()
     if cur_config_dict is not None:
         for key in cur_config_dict.keys():
             if key not in config_dict.keys():
                 config_dict[key] = cur_config_dict[key]
-    logger.log_warn('Saving System Config Updates' + str(config_dict))
+
     success=save_nepi_system_config(config_dict, config_file = target_file)
     return config_dict
 
 def update_nepi_system_config(config_key, config_value, config_dict = None, config_file = None):
     target_file=SYSTEM_CONFIG_FILE.replace('.yaml','.update')
-    if config_file is None:
+    if config_file is not None:
         target_file = config_file
     success=False
     #logger.log_warn('Got System Config update ' + str([config_dict,config_key]))

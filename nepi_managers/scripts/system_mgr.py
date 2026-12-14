@@ -981,7 +981,7 @@ class SystemMgr():
             
 
             fw_str = self.get_fw_rev()
-            updated_config = nepi_system.update_nepi_system_config('NEPI_VERSION',fw_str)
+            updated_config = nepi_system.update_nepi_system_config('NEPI_VERSION',fw_str, config_file = nepi_system.SYSTEM_CONFIG_FILE)
             if len(list(updated_config.keys())) == 0:
                 self.msg_if.pub_warn("Set NEPI_VERSION Failed to Load System Config")
                 #self.system_config = dict()
@@ -1147,7 +1147,6 @@ class SystemMgr():
             self.msg_if.pub_info("Updating System Setting: " + str([setting_name,setting_value]))
             self.system_config[setting_name] = setting_value
             self.settings_values_dict[setting_name] = setting_value
-            # nepi_system.update_nepi_system_config(setting_name,setting_value)
             success = True
             msg = ( self.node_name  + "Run APPLY UPDATES to apply updated setting " + setting_str)   
       else:
@@ -1188,9 +1187,7 @@ class SystemMgr():
             for key in settings_values_dict.keys():
                 if key in system_config.keys():
                     system_config[key] = settings_values_dict[key]
-            config_file = nepi_system.SYSTEM_CONFIG_FILE.replace('.yaml','.update')
-            self.msg_if.pub_info("Updating System Update Settings file: " + str(config_file))
-            nepi_system.update_nepi_system_configs(system_config,config_file = config_file) 
+            nepi_system.update_nepi_system_configs(system_config) 
             nepi_sdk.sleep(1)
 
             ####################
@@ -2028,7 +2025,7 @@ class SystemMgr():
             self.msg_if.pub_debug("Invalid device ID: " +  str(msg.data))
             return
 
-        nepi_system.update_nepi_system_config("NEPI_DEVICE_ID",msg.data)
+        nepi_system.update_nepi_system_config("NEPI_DEVICE_ID",msg.data, config_file = nepi_system.SYSTEM_CONFIG_FILE)
         etc_update_script = self.NEPI_ETC_UPDATE_SCRIPTS_PATH + "/update_etc_hostname.sh"
         subprocess.call([etc_update_script])
         nepi_sdk.sleep(1)
