@@ -1352,9 +1352,12 @@ class NetworkMgr:
             
 
                 ### Update ETC Files
-                nepi_system.update_nepi_system_config("NEPI_WIFI_CLIENT_ID",ssid)
-                nepi_system.update_nepi_system_config("NEPI_WIFI_CLIENT_PW",passphrase)
-                nepi_system.update_nepi_system_config("NEPI_WIFI_CLIENT_ENABLED",1)
+                update_dict = dict()
+                update_dict["NEPI_WIFI_CLIENT_ID"] = ssid
+                update_dict["NEPI_WIFI_CLIENT_PW"] = passphrase
+                update_dict["NEPI_WIFI_CLIENT_ENABLED"] = 1
+                nepi_system.update_nepi_system_configs(update_dict)
+
                 etc_update_script = self.NEPI_ETC_UPDATE_SCRIPTS_PATH + "/update_etc_wifi_client.sh"
                 try:
                     subprocess.call([etc_update_script])
