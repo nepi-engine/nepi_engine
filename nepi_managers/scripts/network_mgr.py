@@ -92,7 +92,7 @@ class NetworkMgr:
 
     last_networks = []
 
-    update_config = True
+    update_config = False
     available_wired_interfaces = []
     selected_wired_interface = ''
     recovery_ip_addr = ''
@@ -543,8 +543,8 @@ class NetworkMgr:
                     system_config[akey] = aip
                 #self.msg_if.pub_warn("Saving Updates to NEPI System Config: " + str(system_config))
                 if self.update_config == True:
-                    self.update_config == True
-                    nepi_system.update_nepi_system_configs(system_config, config_file = nepi_system.SYSTEM_CONFIG_FILE)
+                    self.update_config = False
+                    #nepi_system.update_nepi_system_configs(system_config, config_file = nepi_system.SYSTEM_CONFIG_FILE)
                     # self.system_config = system_config
 
 
@@ -703,7 +703,7 @@ class NetworkMgr:
             self.msg_if.pub_debug("Starting Init with Wifi AP ssid: " + str(self.wifi_ap_ssid))
             self.msg_if.pub_debug("Starting Init with Wifi AP password: " + str(self.wifi_ap_passphrase))
             
-
+            self.fFalse
             
 
             if do_updates == True:
