@@ -471,9 +471,10 @@ class NetworkMgr:
         self.nepi_service_running = msg.nepi_service_running
 
         last_netlist_str = copy.deepcopy(self.netlist_str)
-        self.netlist_str = msg.nepi_service_running
+        self.netlist_str = msg.netlist_str
         if last_netlist_str != self.netlist_str:
-            self.msg_if.pub_debug("Got Updated Netlist: " + self.netlist_str)
+            self.msg_if.pub_debug("Got Updated Netlist: " + str(self.netlist_str))
+        self.msg_if.pub_warn("Got Netlist: " + self.netlist_str, throttle_s = 10)
         # ethernets =[]
         # wifi =[] 
         # gateways=[]  
