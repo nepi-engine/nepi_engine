@@ -144,6 +144,11 @@ class NetworkMgr:
 
     nepi_service_running = False
     in_container = False
+    netlist_str = ''
+    ethernets =[]
+    wifi =[] 
+    gateways=[]  
+    route=None
 
     #######################
     ### Node Initialization
@@ -465,17 +470,30 @@ class NetworkMgr:
     def systemStatusCb(self,msg):
         self.nepi_service_running = msg.nepi_service_running
 
+        last_netlist_str = copy.deepcopy(self.netlist_str)
+        self.netlist_str = msg.nepi_service_running
+        if last_netlist_str != self.netlist_str:
+            self.msg_if.pub_debug("Got Updated Netlist: " + self.netlist_str)
+        # ethernets =[]
+        # wifi =[] 
+        # gateways=[]  
+        # eth0 | ethernet | connected | NEPI_WIRED | 192.168.179.104/24,192.168.4.103/24,192.168.1.103/24,192.168.179.103/24
+        # wlan0 | wifi | disconnected | -- | --
+        # Gateways: 
+        # Route: 
     #######################
 
     def initCb(self, do_updates = False):
-        self.primary_ip_addr = self.get_primary_ip_addr()
+        primary_ip_addr = self.get_primary_ip_addr()
         if self.node_if is not None and self.manages_network == True:
             self.nepi_config = self.get_nepi_system_config()
 
             # Run Some Checks
             self.msg_if.pub_debug("Init Updating IP List")
             ip_addrs = self.update_ip_addr_lists()
-
+            if len(ip_addrs) > 0:
+                primary_ip_addr = ip_addrs[0]
+            self.primary_ip_addr = primary_ip_addr
             self.msg_if.pub_debug("Init Checking Internet Connection")
             internet_connected = self.internet_check()
             if internet_connected is None:
@@ -490,7 +508,7 @@ class NetworkMgr:
                 for i in range(10):
                     akey = 'NEPI_ALIAS_IP_' + str(i)
                     if akey in self.nepi_config.keys():
-                        if self.is_valid_ip(self.nepi_config[akey]):
+                        if self.is_valid_ip(self.nepi_config[akey]) and self.nepi_config[akey] in ip_addrs:
                             managed_ip_addrs.append(self.nepi_config[akey])
             self.managed_ip_addrs = managed_ip_addrs
             self.msg_if.pub_debug("Starting Init with Managed addrs: " + str(self.managed_ip_addrs))
@@ -988,7 +1006,7 @@ class NetworkMgr:
                 if addr not in self.found_ip_addrs:
                     if addr != self.primary_ip_addr and addr != '0.0.0.0/24': # and addr != self.dhcp_ip_addr:
                         if addr not in self.managed_ip_addrs:
-                            self.managed_ip_addrs = [addr]
+                            self.managed_ip_addrs.append(addr)
                             self.publish_status()
                             # if self.node_if is not None:
                             #     self.node_if.set_param('managed_ip_addrs',self.managed_ip_addrs)
