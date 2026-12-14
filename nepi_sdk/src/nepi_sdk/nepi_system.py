@@ -403,6 +403,8 @@ def load_nepi_factory_config():
                 config_dict[key]=[]
     return config_dict
 
+
+
 def save_nepi_system_config(config_dict, config_file = None):
     target_file=SYSTEM_CONFIG_FILE
     if config_file is not None:
@@ -422,7 +424,11 @@ def save_nepi_system_config(config_dict, config_file = None):
     success = nepi_utils.write_dict_to_file(config_dict, target_file)
     return success
 
+
 def update_nepi_system_configs(config_dict, config_file = None):
+    target_file=SYSTEM_CONFIG_FILE.replace('.yaml','.update')
+    if config_file is not None:
+        target_file = config_file
     success=False
     logger.log_warn('Got System Configs update ' + str(config_dict))
     cur_config_dict=load_nepi_system_config()
@@ -430,11 +436,14 @@ def update_nepi_system_configs(config_dict, config_file = None):
         for key in cur_config_dict.keys():
             if key not in config_dict.keys():
                 config_dict[key] = cur_config_dict[key]
-    logger.log_warn('Updating System Configs file with ' + str(config_dict))
-    success=save_nepi_system_config(config_dict, config_file = config_file)
+    logger.log_warn('Saving System Config Updates' + str(config_dict))
+    success=save_nepi_system_config(config_dict, config_file = target_file)
     return config_dict
 
-def update_nepi_system_config(config_key, config_value, config_dict = None):
+def update_nepi_system_config(config_key, config_value, config_dict = None, config_file = None):
+    target_file=SYSTEM_CONFIG_FILE.replace('.yaml','.update')
+    if config_file is None:
+        target_file = config_file
     success=False
     #logger.log_warn('Got System Config update ' + str([config_dict,config_key]))
     if config_dict is None:
@@ -442,8 +451,9 @@ def update_nepi_system_config(config_key, config_value, config_dict = None):
     if config_dict is not None:
         config_dict[config_key] = config_value
         #logger.log_warn('Updating System Config file with ' + str(config_dict[config_key]))
-        success=save_nepi_system_config(config_dict)
+        success=save_nepi_system_config(config_dict, config_file = target_file)
     return config_dict
+
 
 def restart_nepi_software():
     nepi_utils.bash_nepi_cmd('nepistart')

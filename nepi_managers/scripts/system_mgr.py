@@ -156,6 +156,7 @@ class SystemMgr():
     system_update_time = 0
     system_update_delay = 60
     nepi_service_running = False
+    nepi_service_fail_count = 0
     nepi_config_updating = False
     nepi_update_requested = False
     nepi_updating_config = False
@@ -344,6 +345,9 @@ class SystemMgr():
             self.status_msg.hw_model = hw_model
         self.status_msg.sw_desc = self.system_config['NEPI_SW_DESC']
         self.status_msg.has_cuda = self.system_config['NEPI_HAS_CUDA'] == 1
+        check = 'is_valid_hailo'
+        has_hailo = nepi_utils.bash_nepi_check(check)
+        self.status_msg.has_hailo = has_hailo
         self.status_msg.manages_time = self.system_config['NEPI_MANAGES_TIME'] == 1
         self.status_msg.manages_network = self.system_config['NEPI_MANAGES_NETWORK'] == 1
 
@@ -470,7 +474,7 @@ class SystemMgr():
 
         self.msg_if.pub_info("Updating Boot Fail Counter")
         nepi_system.update_nepi_docker_config("NEPI_FAIL_COUNT",0)
-
+        nepi_system.update_nepi_docker_config("NEPI_RUNNING",1)
 
         self.status_msg.sys_run_mode_options = self.RUN_MODES
         self.status_msg.user_restriction_options = self.user_restriction_options
@@ -1362,24 +1366,25 @@ class SystemMgr():
 
     def updateDockerCb(self, event):
         nepi_system.update_nepi_docker_config("NEPI_FAIL_COUNT" , 0)
-
-        netlist_text = ''
-        netlist_file = '/mnt/nepi_config/system_cfg/etc/netlist.txt'
-        if os.path.exists(netlist_file):
+        nepi_system.update_nepi_docker_config("NEPI_RUNNING",1)
+        system_status_text = ''
+        system_status_file = '/mnt/nepi_config/system_cfg/etc/system_status.txt'
+        if os.path.exists(system_status_file):
             try:
-                with open(netlist_file, "r", encoding="utf-8") as file:
-                    netlist_text = file.read()
+                with open(system_status_file, "r", encoding="utf-8") as file:
+                    system_status_text = file.read()
             except:
                 pass
-        if netlist_text != '' and 'end_file' in netlist_text:
-            netlist_text = netlist_text.replace('end_file','')
-            self.status_msg.netlist_str = str(netlist_text)
+        if system_status_text != '' and 'end_file' in system_status_text:
+            system_status_text = system_status_text.replace('end_file','')
+            self.status_msg.system_status_str = str(system_status_text)
 
         # nepi_service_running = True
         # nepi_updating_config = False
         # nepi_expanding_fs = False
 
         nepi_service_running = False
+        nepi_service_fail_count = copy.deepcopy(self.nepi_service_fail_count)
         nepi_updating_config = False
         nepi_expanding_fs = False
         nepi_docker_config = nepi_system.load_nepi_docker_config()
@@ -1394,7 +1399,15 @@ class SystemMgr():
                 nepi_service_running = nepi_docker_config['NEPI_SERVICE_RUNNING'] == 1
                 #Reset for next check
                 # nepi_docker_config = nepi_system.update_nepi_docker_config('NEPI_SERVICE_RUNNING', 0)
-
+    
+            if nepi_service_running == True:
+                nepi_service_fail_count = 0
+            elif self.nepi_service_running == True:
+                nepi_service_fail_count += 1
+                if nepi_service_fail_count < 4:
+                    nepi_service_running = True
+        
+        self.nepi_service_fail_count = nepi_service_fail_count
         self.nepi_service_running = nepi_service_running
         self.status_msg.nepi_service_running = nepi_service_running
 
