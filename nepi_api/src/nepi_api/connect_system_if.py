@@ -715,7 +715,7 @@ class ConnectNavPoseIF(ConnectSystemIF):
         # publishes both at <device>/navpose. Discovery finds a frame by its status topic,
         # so subscribing at the frame namespace itself would show Connected but never get a pose.
         if str(selected_topic).startswith(self.navpose_frames_namespace + '/'):
-            return 'navpose'
+            return ''
         return ''
 
     def _dataCb(self,data_msg):
@@ -723,9 +723,9 @@ class ConnectNavPoseIF(ConnectSystemIF):
         self._navposeCb(data_msg)
 
     def _navposeCb(self,navpose_msg):
-        #self.msg_if.pub_warn("Got navpose msg: ", data = str(navpose_msg), throttle_s = 5)
+
         navpose_dict = nepi_nav.convert_navpose_msg2dict(navpose_msg)
-        
+        #self.msg_if.pub_warn("Got navpose dict: " + str(navpose_dict), throttle_s = 5)
         if self.data_callback is not None:
             self.data_callback(navpose_dict)
         if self.navpose_callback is not None:
