@@ -2645,45 +2645,36 @@ class NavPoseMgr(object):
             with self.navposes_settings_dict_lock:
                 navposes_settings_dict = copy.deepcopy(self.navposes_settings_dict)
             for frame_name in navposes_settings_dict.keys():
-                if frame_name in self.navposes_pub_fixed_msg_dict.keys() and frame_name in self.navposes_pubs_dict.keys():
-                    try:
-                        navpose_fixed_msg = self.navposes_pub_fixed_msg_dict[frame_name]
-                        self.navposes_pubs_dict[frame_name].publish_pub('navpose_fixed',navpose_fixed_msg)
-                    except:
-                        pass
-                # self.navposes_pubs_dict[frame_name].publish_pub('navpose_init',nepi_nav.convert_navpose_dict2msg(navpose_init_dict, timestamp,  frame_name, frame_name))
-                # self.navposes_pubs_dict[frame_name].publish_pub('navpose_update',nepi_nav.convert_navpose_dict2msg(navpose_update_dict, timestamp,  frame_name, frame_name))
-                # self.navposes_pubs_dict[frame_name].publish_pub('navpose_offset',nepi_nav.convert_navpose_dict2msg(navpose_offset_dict, timestamp,  frame_name, frame_name))
-                # self.navposes_pubs_dict[frame_name].publish_pub('navpose_reset',nepi_nav.convert_navpose_dict2msg(navpose_reset_dict, timestamp,  frame_name, frame_name))
-          
-               
-                                
 
                 if frame_name in self.navposes_pubs_dict.keys():
                     navpose_status_msg.frame_name = frame_name
                     navpose_status_msg.data_ref_description = frame_name
                     navpose_status_msg.navpose_topic = self.base_namespace + '/navposes/' + frame_name + '/navpose'
-
-
-
                     try:
-
-
                         times = self.navposes_pub_times_dict[frame_name]['times']
                         last_time = self.navposes_pub_times_dict[frame_name]['last_time']           
                         navpose_status_msg.avg_pub_rate = sum(times) / len(times)
                         navpose_status_msg.last_pub_sec = last_time
                         navpose_status_msg.stats_message = ""
 
-                        if frame_name in self.navposes_pub_fixed_msg_dict.keys():
-                            navposes_pub_fixed_msg_dict = self.navposes_pub_fixed_msg_dict[frame_name]
+                        if frame_name in self.navposes_pub_msg_dict.keys():
+                            navpose_msg = self.navposes_pub_msg_dict[frame_name]
                             navpose_status_msg.navpose_msg = navpose_msg
 
-
-                        # self.msg_if.pub_warn("Navpose Status msg: ", data = NavPoseStatus(), color = 'BLUE', throttle_s = 10)
                         # self.msg_if.pub_warn("Navpose Status Publishing: ", data = navpose_status_msg, throttle_s = 10)
                     
                         self.navposes_pubs_dict[frame_name].publish_pub('navpose_status',navpose_status_msg)
+
+                        # Print the Init Fixed Now
+                        if frame_name in self.navposes_pub_fixed_msg_dict.keys() and frame_name in self.navposes_pubs_dict.keys():
+                            navpose_fixed_msg = self.navposes_pub_fixed_msg_dict[frame_name]
+                            self.navposes_pubs_dict[frame_name].publish_pub('navpose_fixed',navpose_fixed_msg)
+
+                            navpose_status_msg.frame_name = frame_name + '_fixed'
+                            navpose_status_msg.data_ref_description = frame_name + '_fixed'
+                            navpose_status_msg.navpose_topic = self.base_namespace + '/navposes/' + frame_name + '/fixed/navpose'
+                            navpose_status_msg.navpose_msg = navpose_fixed_msg
+                            self.navposes_pubs_dict[frame_name].publish_pub('navpose_fixed_status',navpose_fixed_msg)
 
                     except Exception as e:
                         self.msg_if.pub_warn("Navpose Publishing Failed: " + str(e))
