@@ -5030,22 +5030,25 @@ class BaseImageIF(DataProductIF):
             else:
                 stab_adjust_rotate_deg = navpose_dict.get('roll_deg',0)
 
-
-            if stab_adjust_rotate_deg != -999:
-                self.stabilize_rotate_degs.append(round(stab_adjust_rotate_deg))
-                if len(self.stabilize_rotate_degs) > 0:
-                    self.stabilize_rotate_degs.pop(0)
             if len(self.stabilize_rotate_degs) > self.stabilize_rotate_avg:
                 self.stabilize_rotate_degs.pop(0)
+
+            if stab_adjust_rotate_deg == -999:
+                if len(self.stabilize_rotate_degs) > 0:
+                    self.stabilize_rotate_degs.pop(0)
+            else:
+                self.stabilize_rotate_degs.append(round(stab_adjust_rotate_deg))
+
             #self.msg_if.pub_warn("Stabilize Adjusts: " + str(self.stabilize_rotate_degs) , throttle_s = 0.5)
-            stabilize_rotate_deg = sum(self.stabilize_rotate_degs) / len(self.stabilize_rotate_degs)
-            self.stabilize_rotate_deg = round(stabilize_rotate_deg, 0)
-            if abs(stab_adjust_rotate_deg) > 0.01:
-                #self.msg_if.pub_debug("Stabilize Adjusting Rotate with degrees: " + str([stab_adjust_rotate_deg]) , throttle_s = 0.5)
-                # cv2_img = nepi_img.filter_image_enhance_low_light(cv2_img,sensitivity = 0.5)
-                # cv2_img = nepi_img.filter_image_reduce_blur(cv2_img,sensitivity = 0.5)
-                # cv2_img = nepi_img.filter_image_denoise2(cv2_img,sensitivity = 0.5)
-                cv2_img = nepi_img.rotate_degrees(cv2_img,stab_adjust_rotate_deg) 
+            if len(self.stabilize_rotate_degs) > 0:
+                stabilize_rotate_deg = sum(self.stabilize_rotate_degs) / len(self.stabilize_rotate_degs)
+                self.stabilize_rotate_deg = round(stabilize_rotate_deg, 0)
+                if abs(stab_adjust_rotate_deg) > 0.01:
+                    #self.msg_if.pub_debug("Stabilize Adjusting Rotate with degrees: " + str([stab_adjust_rotate_deg]) , throttle_s = 0.5)
+                    # cv2_img = nepi_img.filter_image_enhance_low_light(cv2_img,sensitivity = 0.5)
+                    # cv2_img = nepi_img.filter_image_reduce_blur(cv2_img,sensitivity = 0.5)
+                    # cv2_img = nepi_img.filter_image_denoise2(cv2_img,sensitivity = 0.5)
+                    cv2_img = nepi_img.rotate_degrees(cv2_img,stab_adjust_rotate_deg) 
     
         return cv2_img
 
