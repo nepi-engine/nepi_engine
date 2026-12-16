@@ -635,7 +635,7 @@ class NavPoseMgr(object):
         nepi_sdk.start_timer_process(1.0, self._updateConnectionsCb, oneshot = True)
         nepi_sdk.start_timer_process(1.0, self._getPublishSaveDataCb, oneshot = True)
 
-        status_pub_rate = 3
+        status_pub_rate = 5
         status_delay = float(1) / status_pub_rate 
         nepi_sdk.start_timer_process(status_delay, self._publishStatusCb)
 
@@ -1013,7 +1013,7 @@ class NavPoseMgr(object):
                 namespace = navposes_settings_dict[frame_name]['namespace'] 
                 solution_msg.frame_namespace = namespace     
                 solution_msg.navpose_topic = os.path.join(namespace,'navpose')
-                solution_msg.navpose_fixed_topic = os.path.join(namespace,'navpose_fixed')
+                solution_msg.navpose_fixed_topic = os.path.join(namespace,'/fixed/navpose')
                 # navpose_component_topics = []
                 # for navpose_name in self.NAVPOSE_COMPONENT_NAMES:
                 #     navpose_component_topics.append( os.path.join(namespace,navpose_name))
@@ -1331,43 +1331,44 @@ class NavPoseMgr(object):
                 self.msg_if.pub_info("Creating navpose publishers entries for: " + str(frame_name) + ' : ' + str(data_product))
                 # Publishers Config Dict ####################
                 PUBS_DICT = dict()
-
-                PUBS_DICT['navpose'] = {
-                    'namespace': namespace,
-                    'topic': 'navpose',
-                    'msg': NavPose,
-                    'qsize': 1,
-                }
                 PUBS_DICT['config'] = {
                     'namespace': namespace,
                     'topic': 'config',
                     'msg': NavPoseSolution,
                     'qsize': 1,
                 }
-                PUBS_DICT['navpose_fixed'] = {
+                PUBS_DICT['navpose'] = {
                     'namespace': namespace,
-                    'topic': 'navpose_fixed',
+                    'topic': 'navpose',
                     'msg': NavPose,
                     'qsize': 1,
                 }
                 PUBS_DICT['navpose_status'] = {
-                    'namespace': namespace,
+                    'namespace': namespace + '/navpose',
                     'topic': 'status',
                     'msg': NavPoseStatus,
                     'qsize': 1,
                 }
-                for navpose_name in self.NAVPOSE_COMPONENT_NAMES:
-                    PUBS_DICT[navpose_name] = {
-                        'namespace': namespace,
-                        'topic': navpose_name,
-                        'msg': NavPose,
-                        'qsize': 1,
-                    }
+
+                PUBS_DICT['navpose_fixed'] = {
+                    'namespace': namespace + '/fixed',
+                    'topic': 'navpose',
+                    'msg': NavPose,
+                    'qsize': 1,
+                }
+                PUBS_DICT['navpose_fixed_status'] = {
+                    'namespace': namespace + '/fixed/navpose',
+                    'topic': 'status',
+                    'msg': NavPoseStatus,
+                    'qsize': 1,
+                }
+
                 pubs_if = NodePublishersIF(PUBS_DICT,
                                             msg_if = self.msg_if)
 
                 ready = pubs_if.wait_for_ready()
-
+                # pubs = pubs_if.get_pubs()
+                # self.msg_if.pub_warn("Created Pubs for Frame: " + str(pubs), data = pubs, throttle_s = 5)
                 self.navposes_pubs_dict_lock.acquire()
                 self.navposes_pubs_dict[frame_name] = pubs_if
                 self.navposes_pubs_dict_lock.release()
@@ -2673,14 +2674,19 @@ class NavPoseMgr(object):
                         navpose_status_msg.avg_pub_rate = sum(times) / len(times)
                         navpose_status_msg.last_pub_sec = last_time
                         navpose_status_msg.stats_message = ""
-                        if frame_name in self.navposes_solution_dict.keys():
-                            navpose_dict = self.navposes_solution_dict[frame_name]
-                            navpose_msg = nepi_nav.convert_navpose_dict2msg(navpose_dict) 
+
+                        if frame_name in self.navposes_pub_fixed_msg_dict.keys():
+                            navposes_pub_fixed_msg_dict = self.navposes_pub_fixed_msg_dict[frame_name]
                             navpose_status_msg.navpose_msg = navpose_msg
-                        self.msg_if.pub_warn("Navpose Status Publishing: ", data = navpose_status_msg)
+
+
+                        # self.msg_if.pub_warn("Navpose Status msg: ", data = NavPoseStatus(), color = 'BLUE', throttle_s = 10)
+                        # self.msg_if.pub_warn("Navpose Status Publishing: ", data = navpose_status_msg, throttle_s = 10)
+                    
                         self.navposes_pubs_dict[frame_name].publish_pub('navpose_status',navpose_status_msg)
+
                     except Exception as e:
-                        self.msg_if.pub_debug("Navpose Publishing Failed: " + str(e))
+                        self.msg_if.pub_warn("Navpose Publishing Failed: " + str(e))
                         pass
         
 
