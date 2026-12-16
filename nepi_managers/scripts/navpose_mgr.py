@@ -2674,7 +2674,7 @@ class NavPoseMgr(object):
                             navpose_status_msg.data_ref_description = frame_name + '_fixed'
                             navpose_status_msg.navpose_topic = self.base_namespace + '/navposes/' + frame_name + '/fixed'
                             navpose_status_msg.navpose_msg = navpose_fixed_msg
-                            self.navposes_pubs_dict[frame_name].publish_pub('navpose_fixed_status',navpose_fixed_msg)
+                            self.navposes_pubs_dict[frame_name].publish_pub('navpose_fixed_status',navpose_status_msg)
 
                     except Exception as e:
                         self.msg_if.pub_warn("Navpose Publishing Failed: " + str(e))
