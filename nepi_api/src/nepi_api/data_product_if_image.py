@@ -3096,9 +3096,9 @@ class BaseImageIF(DataProductIF):
                         self.stabilize_enabled = True
                         self.stabilize_rotate_deg = source_status_dict.get('stabilize_rotate_deg', 0)
                     else:
-                    cv2_img = self._stabilizeAdjust(cv2_img, navpose_dict)          
-                    self.stabilize_disabled = False
-                    self.stabilize_enabled = self.stabilize_enabled and self.caps_dict['has_stabilize']
+                        cv2_img = self._stabilizeAdjust(cv2_img, navpose_dict)          
+                        self.stabilize_disabled = False
+                        self.stabilize_enabled = self.stabilize_enabled and self.caps_dict['has_stabilize']
                 
                 ########
                 if cv2_img is not None:
