@@ -2640,7 +2640,7 @@ class NavPoseMgr(object):
             navpose_status_msg.frame_nav = self.frame_nav
             navpose_status_msg.frame_altitude = self.frame_alt
             navpose_status_msg.frame_depth = self.frame_depth
-            if frame_name in self.navposes_pub_msg_dict.keys()
+            if frame_name in self.navposes_pub_msg_dict.keys():
                 navpose_solution_ms = self.navposes_pub_msg_dict[frame_name]
                 navpose_status_msg.navpose_msg = navpose_solution_ms
             with self.navposes_settings_dict_lock:
