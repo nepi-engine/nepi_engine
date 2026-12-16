@@ -1388,8 +1388,7 @@ class NavPoseMgr(object):
                     for type_name in ('init_topic', 'update_topic', 'offset_topic'):
                         topic = info_dict_entry['connect_dict'][comp_name][type_name]
                         self.registerCompTopic(frame_name, comp_name, topic)
-                except Exception as e:
-                    self.msg_if.pub_warn("Failed to register topic for frame: " + str(frame_name) + ' : ' + str(comp_name) + ' : ' + str(e))
+               
 
 
             ##################
