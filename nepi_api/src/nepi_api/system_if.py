@@ -439,11 +439,7 @@ class NavPoseIF(NodeIF):
     def update_status_msg(self, status_msg):
 
         self.status_pub_rate = 3
-
-        navpose_msg = copy.deepcopy(self.navpose_msg)
-        if navpose_msg is None:
-
-            status_msg.navpose_msg = self.get_navpose_msg()
+        status_msg.navpose_topic = self.node_namespace + '/navpose'
         avg_rate = 0
         if len(self.time_list) > 0:
             avg_time = sum(self.time_list) / len(self.time_list)
@@ -768,15 +764,19 @@ class NavPoseIF(NodeIF):
                 try:
                     navpose_msg = nepi_nav.convert_navpose_dict2msg(np_dict)
                 except Exception as e:
-                    self.msg_if.pub_debug("Failed to convert navpose data to msg: " + str(e) , throttle_s = 5.0)
+                    self.msg_if.pub_warn("Failed to convert navpose data to msg: " + str(e) , throttle_s = 5.0)
                     success = False
 
                 if navpose_msg is not None:
                     try:
+
+                        self.status_msg.navpose_msg = navpose_msg
+                        #self.msg_if.pub_warn("Updated Status Msg: ", data = self.status_msg , throttle_s = 10.0)
+
                         self.navpose_msg = navpose_msg
                         self.publish_msg('navpose_pub', navpose_msg)
                     except Exception as e:
-                        self.msg_if.pub_debug("Failed to publish navpose data msg: " + str(e) , throttle_s = 5.0)
+                        self.msg_if.pub_warn("Failed to publish navpose data msg: " + str(e) , throttle_s = 5.0)
                         success = False
 
 

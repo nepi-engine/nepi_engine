@@ -3240,7 +3240,6 @@ class NodeClassIF:
 
 
         self.configs_if = NodeConfigsIF(configs_dict = configs_dict,
-                                        
                                         msg_if = self.msg_if
                                         )
         nepi_sdk.sleep(1)

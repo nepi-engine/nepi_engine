@@ -758,6 +758,8 @@ class ConnectNodeIF(NodeIF):
         for exclude_namespace in self.exclude_namespaces_list:
             if topic == exclude_namespace or topic.startswith(exclude_namespace + '/'):
                 return True
+            if '/navposes' in topic and '/fixed' in topic:
+                return True
         return False
 
 

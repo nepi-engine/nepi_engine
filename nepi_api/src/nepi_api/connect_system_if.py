@@ -723,9 +723,9 @@ class ConnectNavPoseIF(ConnectSystemIF):
         self._navposeCb(data_msg)
 
     def _navposeCb(self,navpose_msg):
-
+        #self.msg_if.pub_warn("Got navpose msg: ", data = str(navpose_msg), throttle_s = 5)
         navpose_dict = nepi_nav.convert_navpose_msg2dict(navpose_msg)
-        #self.msg_if.pub_warn("Got navpose dict: " + str(navpose_dict), throttle_s = 5)
+        
         if self.data_callback is not None:
             self.data_callback(navpose_dict)
         if self.navpose_callback is not None:
