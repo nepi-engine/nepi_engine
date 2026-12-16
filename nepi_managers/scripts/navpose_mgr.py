@@ -2647,7 +2647,7 @@ class NavPoseMgr(object):
                 if frame_name in self.navposes_pub_msg_dict.keys():
                     navpose_solution_msg = self.navposes_pub_msg_dict[frame_name]
                     navpose_status_msg.navpose_msg = navpose_solution_msg
-                if frame_name in self.navposes_pub_fixed_msg_dict.keys() and frame_name in navposes_pubs_dict.keys():
+                if frame_name in self.navposes_pub_fixed_msg_dict.keys() and frame_name in self.navposes_pubs_dict.keys():
                     try:
                         navpose_fixed_msg = self.navposes_pub_fixed_msg_dict[frame_name]
                         self.navposes_pubs_dict[frame_name].publish_pub('navpose_fixed',navpose_fixed_msg)
