@@ -2784,10 +2784,10 @@ class BaseImageIF(DataProductIF):
             r_deg = r_deg + self.stabilize_rotate_deg
         if r_deg != 0:
             radians = math.radians(r_deg)       
-            new_w = self.width_adj *  math.cos(radians) + self.height_adj * math.sin(radians)
-            new_h = self.width_adj * math.sin(radians) + self.height_adj *  math.cos(radians)
-            new_w_deg = width_deg *  math.cos(radians) + height_deg * math.sin(radians)
-            new_h_deg = width_deg * math.sin(radians) + height_deg *  math.cos(radians)
+            new_w = self.width_adj *  abs(math.cos(radians)) + self.height_adj * abs(math.sin(radians))
+            new_h = self.width_adj * abs(math.sin(radians)) + self.height_adj *  abs(math.cos(radians))
+            new_w_deg = width_deg *  abs(math.cos(radians)) + height_deg * abs(math.sin(radians))
+            new_h_deg = width_deg * abs(math.sin(radians)) + height_deg *  abs(math.cos(radians))
             
             width_deg = new_w_deg
             if new_w > self.width_org:
@@ -2810,10 +2810,10 @@ class BaseImageIF(DataProductIF):
         if r_deg != 0:
             radians = math.radians(r_deg)       
 
-            new_w = self.width_adj *  math.cos(radians) + self.height_adj * math.sin(radians)
-            new_h = self.width_adj * math.sin(radians) + self.height_adj *  math.cos(radians)
-            new_w_deg = width_deg *  math.cos(radians) + height_deg * math.sin(radians)
-            new_h_deg = width_deg * math.sin(radians) + height_deg *  math.cos(radians)
+            new_w = self.width_adj *  abs(math.cos(radians)) + self.height_adj * abs(math.sin(radians))
+            new_h = self.width_adj * abs(math.sin(radians)) + self.height_adj *  abs(math.cos(radians))
+            new_w_deg = width_deg *  abs(math.cos(radians)) + height_deg * abs(math.sin(radians))
+            new_h_deg = width_deg * abs(math.sin(radians)) + height_deg *  abs(math.cos(radians))
             
             width_deg = new_w_deg
             if new_w > self.width_org:
@@ -2863,10 +2863,10 @@ class BaseImageIF(DataProductIF):
             r_deg = r_deg + self.stabilize_rotate_deg
         if r_deg != 0:
             radians = math.radians(r_deg)       
-            new_w = self.width_adj *  math.cos(radians) + self.height_adj * math.sin(radians)
-            new_h = self.width_adj * math.sin(radians) + self.height_adj *  math.cos(radians)
-            new_w_deg = width_deg *  math.cos(radians) + height_deg * math.sin(radians)
-            new_h_deg = width_deg * math.sin(radians) + height_deg *  math.cos(radians)
+            new_w = self.width_adj *  abs(math.cos(radians)) + self.height_adj * abs(math.sin(radians))
+            new_h = self.width_adj * abs(math.sin(radians)) + self.height_adj *  abs(math.cos(radians))
+            new_w_deg = width_deg *  abs(math.cos(radians)) + height_deg * abs(math.sin(radians))
+            new_h_deg = width_deg * abs(math.sin(radians)) + height_deg *  abs(math.cos(radians))
             
             width_deg = new_w_deg
             if new_w > self.width_org:
@@ -2888,10 +2888,10 @@ class BaseImageIF(DataProductIF):
             r_deg = r_deg + self.stabilize_rotate_deg
         if r_deg != 0:
             radians = math.radians(r_deg)       
-            new_w = self.width_adj *  math.cos(radians) + self.height_adj * math.sin(radians)
-            new_h = self.width_adj * math.sin(radians) + self.height_adj *  math.cos(radians)
-            new_w_deg = width_deg *  math.cos(radians) + height_deg * math.sin(radians)
-            new_h_deg = width_deg * math.sin(radians) + height_deg *  math.cos(radians)
+            new_w = self.width_adj *  abs(math.cos(radians)) + self.height_adj * abs(math.sin(radians))
+            new_h = self.width_adj * abs(math.sin(radians)) + self.height_adj *  abs(math.cos(radians))
+            new_w_deg = width_deg *  abs(math.cos(radians)) + height_deg * abs(math.sin(radians))
+            new_h_deg = width_deg * abs(math.sin(radians)) + height_deg *  abs(math.cos(radians))
             
             width_deg = new_w_deg
             if new_w > self.width_org:
@@ -2976,6 +2976,11 @@ class BaseImageIF(DataProductIF):
 
         [height,width] = cv2_img.shape[0:2]
         [self.height_org,self.width_org] = [height,width]
+        # The adjusted size is measured only after the overlays are drawn. Until a
+        # frame gets that far it stays at 1, which makes get_width_deg_adj() 0, and
+        # a rotated overlay then divides by it, which stops every frame for good.
+        if self.width_adj <= 1 or self.height_adj <= 1:
+            [self.height_adj,self.width_adj] = [height,width]
         #self.msg_if.pub_warn("Got Image size: " + str([height,width]) , throttle_s = 5)
 
         
@@ -3147,8 +3152,8 @@ class BaseImageIF(DataProductIF):
                                 if self.stabilize_enabled == True and self.caps_dict['has_stabilize']:
                                     r_deg = r_deg + self.stabilize_rotate_deg
                                 if r_deg != 0 or x_deg != 0 or y_deg != 0:
-                                    x_ratio_adj = x_ratio_adj - (width / 2) * ( x_deg / (width_deg / 2)) / width
-                                    y_ratio_adj = y_ratio_adj - (height / 2) * (y_deg / (height_deg / 2)) / height
+                                    x_ratio_adj = x_ratio_adj - (width / 2) * ( x_deg / (max(width_deg, 1) / 2)) / width
+                                    y_ratio_adj = y_ratio_adj - (height / 2) * (y_deg / (max(height_deg, 1) / 2)) / height
                                     deg_adj =  r_deg
                                     x_pixel_offset_adj =  (x_ratio_adj * width) - (width / 2) 
                                     y_pixel_offset_adj =  (y_ratio_adj * height) - (height / 2)
@@ -3255,8 +3260,8 @@ class BaseImageIF(DataProductIF):
                                 if self.stabilize_enabled == True and self.caps_dict['has_stabilize']:
                                     r_deg = r_deg + self.stabilize_rotate_deg
                                 if r_deg != 0 or x_deg != 0 or y_deg != 0:
-                                    x_ratio_adj = x_ratio_adj - (width / 2) * ( x_deg / (width_deg / 2)) / width
-                                    y_ratio_adj = y_ratio_adj - (height / 2) * (y_deg / (height_deg / 2)) / height
+                                    x_ratio_adj = x_ratio_adj - (width / 2) * ( x_deg / (max(width_deg, 1) / 2)) / width
+                                    y_ratio_adj = y_ratio_adj - (height / 2) * (y_deg / (max(height_deg, 1) / 2)) / height
                                     deg_adj =  r_deg
                                     x_pixel_offset_adj =  (x_ratio_adj * width) - (width / 2) 
                                     y_pixel_offset_adj =  (y_ratio_adj * height) - (height / 2)
@@ -4990,19 +4995,21 @@ class BaseImageIF(DataProductIF):
             self.stabilize_rotate_deg = 0
             self.stabilize_rotate_degs = []
         else:
-            if navpose_dict.get('has_pan_tilt', False) == True:
-                roll_deg = navpose_dict.get('roll_deg',0)
-                pitch_deg = navpose_dict.get('pitch_deg',0)
-                yaw_deg = navpose_dict.get('pan_tilt_yaw_deg',0) - navpose_dict.get('yaw_deg',0)
-                # transform = navpose_dict.get('transform',nepi_nav.BLANK_TRANFORM_DICT)
-                # pt_transform = navpose_dict.get('pt_transform',nepi_nav.BLANK_TRANFORM_DICT)
-                # pan_deg = navpose_dict.get('pan_deg',0) + transform('yaw_deg') + pt_transform('yaw_deg')
-                
-                [ar,ap,ayw]  = nepi_utils.rotate_angles([roll_deg, -1 * pitch_deg, 0 ],-1 * yaw_deg,'z')
-                stab_adjust_rotate_deg = ar
-                #self.msg_if.pub_warn("Stabilize Calc degrees: " + str([roll_deg, pitch_deg, yaw_deg, stab_adjust_rotate_deg ]) , throttle_s = 5)
-            else:
-                stab_adjust_rotate_deg = navpose_dict.get('roll_deg',0)
+
+            navpose = nepi_nav.get_navpose_from_dict(navpose_dict)
+            stab_adjust_rotate_deg = navpose['roll_deg']
+
+            # if navpose_dict.get('has_pan_tilt', False) == True:
+            #     roll_deg = navpose_dict.get('roll_deg',0)
+            #     pitch_deg = navpose_dict.get('pitch_deg',0)
+            #     yaw_deg = navpose_dict.get('pan_tilt_yaw_deg',0) - navpose_dict.get('yaw_deg',0)                
+            #     [ar,ap,ayw]  = nepi_utils.rotate_angles([roll_deg, -1 * pitch_deg, 0 ],-1 * yaw_deg,'z')
+            #     stab_adjust_rotate_deg = ar
+            #     #self.msg_if.pub_warn("Stabilize Calc degrees: " + str([roll_deg, pitch_deg, yaw_deg, stab_adjust_rotate_deg ]) , throttle_s = 5)
+            # else:
+            #     stab_adjust_rotate_deg = navpose_dict.get('roll_deg',0)
+
+
             if stab_adjust_rotate_deg == -999:
                 stab_adjust_rotate_deg = 0
             self.stabilize_rotate_degs.append(round(stab_adjust_rotate_deg))

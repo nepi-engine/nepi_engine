@@ -1019,12 +1019,16 @@ class IDXDeviceIF(DeviceIF):
         data_product = msg.name
         width_deg = msg.value + 0.1
         if width_deg > 10:
+            # The device keeps the requested value, not what the data product
+            # returns: the image loop pushes the device's width_deg into the
+            # data product on every frame, so the returned value can already be
+            # the old width again, which then never changes.
             if data_product == 'color_image' and self.color_image_if is not None:
-                width_deg = self.color_image_if.set_width_deg(width_deg)
+                self.color_image_if.set_width_deg(width_deg)
             elif data_product == 'depth_map' and self.depth_map_if is not None:
-                width_deg = self.depth_map_if.set_width_deg(width_deg)
+                self.depth_map_if.set_width_deg(width_deg)
             elif data_product == 'pointcloud' and self.pointcloud_if is not None:
-                width_deg = self.pointcloud_if.set_width_deg(width_deg)
+                self.pointcloud_if.set_width_deg(width_deg)
             self.set_width_deg(width_deg)
  
     def setDataProductHeightDegCb(self, msg):
