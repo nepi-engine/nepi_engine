@@ -2644,9 +2644,6 @@ class NavPoseMgr(object):
             with self.navposes_settings_dict_lock:
                 navposes_settings_dict = copy.deepcopy(self.navposes_settings_dict)
             for frame_name in navposes_settings_dict.keys():
-                if frame_name in self.navposes_pub_msg_dict.keys():
-                    navpose_solution_msg = self.navposes_pub_msg_dict[frame_name]
-                    navpose_status_msg.navpose_msg = navpose_solution_msg
                 if frame_name in self.navposes_pub_fixed_msg_dict.keys() and frame_name in self.navposes_pubs_dict.keys():
                     try:
                         navpose_fixed_msg = self.navposes_pub_fixed_msg_dict[frame_name]
@@ -2665,6 +2662,9 @@ class NavPoseMgr(object):
                     navpose_status_msg.frame_name = frame_name
                     navpose_status_msg.data_ref_description = frame_name
                     navpose_status_msg.navpose_topic = self.base_namespace + '/navposes/' + frame_name + '/navpose'
+
+
+
                     try:
 
 
@@ -2673,6 +2673,11 @@ class NavPoseMgr(object):
                         navpose_status_msg.avg_pub_rate = sum(times) / len(times)
                         navpose_status_msg.last_pub_sec = last_time
                         navpose_status_msg.stats_message = ""
+                        if frame_name in self.navposes_solution_dict.keys():
+                            navpose_dict = self.navposes_solution_dict[frame_name]
+                            navpose_msg = nepi_nav.convert_navpose_dict2msg(navpose_dict) 
+                            navpose_status_msg.navpose_msg = navpose_msg
+                        self.msg_if.pub_warn("Navpose Status Publishing: ", data = navpose_status_msg)
                         self.navposes_pubs_dict[frame_name].publish_pub('navpose_status',navpose_status_msg)
                     except Exception as e:
                         self.msg_if.pub_debug("Navpose Publishing Failed: " + str(e))
