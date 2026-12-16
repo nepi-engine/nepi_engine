@@ -91,11 +91,14 @@ class NetworkMgr:
     clock_skewed = False
 
     last_networks = []
- 
 
-    primary_ip_addr = '192.168.179.103/24'
-    
+    update_config = False
+    available_wired_interfaces = []
+    selected_wired_interface = ''
+    recovery_ip_addr = ''
+    primary_ip_addr = ''
     managed_ip_addrs = []
+
     last_ip_addrs = None
     dhcp_enabled = False # initialize to false -- will be updated in set_dhcp_enabl
     dhcp_connecting = False
@@ -142,8 +145,13 @@ class NetworkMgr:
     wifi_lock = threading.Lock()
     internet_lock = threading.Lock()
 
-
+    nepi_service_running = False
     in_container = False
+    system_status_str = ''
+    found_ip_addrs =[]
+    wifi =[] 
+    gateways=[]  
+    route=None
 
     #######################
     ### Node Initialization
@@ -165,29 +173,29 @@ class NetworkMgr:
         ##############################
         # Wait for System Info
         self.msg_if.pub_debug("Waiting for nepi config info")
-        self.nepi_config = self.get_nepi_system_config()
+        self.system_config = nepi_system.load_nepi_system_config()
             
         try:
-            self.in_container = self.nepi_config['NEPI_IN_CONTAINER']
+            self.in_container = self.system_config['NEPI_IN_CONTAINER']
             self.msg_if.pub_debug("Got NEPI In Container: " + str(self.in_container))
 
-            self.manages_network = self.nepi_config['NEPI_MANAGES_NETWORK'] == 1
+            self.manages_network = self.system_config['NEPI_MANAGES_NETWORK'] == 1
             self.msg_if.pub_debug("Got NEPI Manages Network: " + str(self.manages_network))
 
-            self.start_dhcp_on_startup=self.nepi_config['NEPI_WIRED_DHCP_ENABLED']
-            self.start_wifi_client_on_startup=self.nepi_config['NEPI_WIFI_CLIENT_ENABLED']
+            self.start_dhcp_on_startup=self.system_config['NEPI_WIRED_DHCP_ENABLED']
+            self.start_wifi_client_on_startup=self.system_config['NEPI_WIFI_CLIENT_ENABLED']
 
             self.start_wifi_ap_on_startup = False
 
-            self.start_wifi_ap_on_startup=self.nepi_config['NEPI_HOTSPOT_ENABLED'] == 1
+            self.start_wifi_ap_on_startup=self.system_config['NEPI_HOTSPOT_ENABLED'] == 1
         except Exception as e:
              self.msg_if.pub_debug("Failed to Get System Config Info " + str(e))     
         
 
 
-        self.nepi_config_path = self.nepi_config['NEPI_CONFIG']
+        self.system_config_path = self.system_config['NEPI_CONFIG']
 
-        self.nepi_system_etc_path = self.nepi_config_path + "/system_cfg/etc"
+        self.nepi_system_etc_path = self.system_config_path + "/system_cfg/etc"
         self.nepi_system_config_file = self.nepi_system_etc_path + "/nepi_system_config.yaml"
 
         self.msg_if.pub_debug("Waiting for Config Mgr")
@@ -414,6 +422,13 @@ class NetworkMgr:
                 'qsize': 10,
                 'callback': self.setWifiApCredentialsCb, 
                 'callback_args': ()
+            },
+            'system_status': {
+                'msg': MgrSystemStatus,
+                'namespace': self.base_namespace,
+                'topic': 'status',
+                'qsize': 5,
+                'callback': self.systemStatusCb
             }
         }
 
@@ -439,7 +454,7 @@ class NetworkMgr:
         # Complete Initialization
 
         nepi_sdk.start_timer_process(self.BANDWIDTH_MONITOR_PERIOD_S, self.bandwidthCheckCb)
-        nepi_sdk.start_timer_process(1, self.networkIpCheckCb, oneshot = True)
+        nepi_sdk.start_timer_process(5, self.networkIpCheckCb)
         nepi_sdk.start_timer_process(1, self.internetCheckCb, oneshot = True)
         nepi_sdk.start_timer_process(1, self.wifiNetworkCheckCb, oneshot = True)
         nepi_sdk.start_timer_process(2, self.wifiClientCheckCb, oneshot = True)
@@ -454,19 +469,110 @@ class NetworkMgr:
         #########################################################
 
         
-
-
     #######################
+    def systemStatusCb(self,msg):
+        last_system_status_str = copy.deepcopy(self.system_status_str)
+        self.system_status_str = msg.system_status_str
+        self.nepi_service_running = msg.nepi_service_running
+        self.nepi_service_running
+    
+        last_selected_wired_interface = copy.deepcopy(self.selected_wired_interface)
+        last_found_ip_addrs = copy.deepcopy(self.found_ip_addrs)
+        recovery_ip_addr = ''
+        primary_ip_addr = ''
+        managed_ip_addrs = []
+        if last_system_status_str != self.system_status_str:
+            #self.msg_if.pub_warn("Got Updated System Status: " + str(self.system_status_str))
+            system_config = nepi_system.load_nepi_system_config()
+            self.msg_if.pub_debug("Got Updated System Config: " + str(system_config))
+            netlines = self.system_status_str.splitlines()
+
+
+            NEPI_WIRED_INTERFACE = system_config.get('NEPI_WIRED_INTERFACE','NONE')
+            NEPI_RECOVERY_IP = system_config.get('NEPI_RECOVERY_IP','-999')
+        
+            available_wired_interfaces = []
+            selected_wired_interface = self.selected_wired_interface
+     
+
+            for line in netlines:
+                if 'ethernet' in line:
+                    values = line.strip().split(' | ')
+                    if len(values) > 2:
+                        interface = values[3].strip().split(',')[0]
+                        available_wired_interfaces.append(interface)      
+
+            if len(available_wired_interfaces) > 0:
+                if selected_wired_interface not in available_wired_interfaces:
+                    selected_wired_interface = available_wired_interfaces[0]       
+            for line in netlines:
+
+                if selected_wired_interface != 'NONE' and selected_wired_interface in line and 'ethernet' in line:
+                    values = line.split(' | ')
+                    if len(values) > 3:
+                        found_ip_addrs = values[4].strip().split(',')
+            if len(found_ip_addrs) > 0:
+                primary_ip_addr = found_ip_addrs[0].strip()
+                found_ip_addrs.pop(0)
+            for ip in found_ip_addrs:
+                if ip == NEPI_RECOVERY_IP:
+                    recovery_ip_addr=ip.strip()
+                else:
+                    managed_ip_addrs.append(ip.strip())
+            self.system_config = nepi_system.load_nepi_system_config()
+            self.available_wired_interfaces = available_wired_interfaces
+            self.selected_wired_interface = selected_wired_interface
+            self.recovery_ip_addr = recovery_ip_addr
+            self.primary_ip_addr = primary_ip_addr
+            self.managed_ip_addrs = managed_ip_addrs  
+            self.found_ip_addrs = [self.primary_ip_addr] + self.managed_ip_addrs
+            if self.recovery_ip_addr != '':
+                self.found_ip_addrs.append(self.recovery_ip_addr)   
+
+            
+            #self.msg_if.pub_warn("Got Upated Managed IPs: " + str(self.managed_ip_addrs))
+            if last_selected_wired_interface != self.selected_wired_interface or last_found_ip_addrs != self.found_ip_addrs:
+                system_config['NEPI_WIRED_INTERFACE'] = self.selected_wired_interface
+                system_config['NEPI_STATIC_IP'] = self.primary_ip_addr
+                for i in range(10):
+                    akey = 'NEPI_ALIAS_IP_' + str(i + 1)
+                    aip = 'NONE'
+                    if len(managed_ip_addrs) > i:
+                        if self.is_valid_ip(managed_ip_addrs[i]):
+                            aip = managed_ip_addrs[i]
+                    system_config[akey] = aip
+                #self.msg_if.pub_warn("Saving Updates to NEPI System Config: " + str(system_config))
+                if self.update_config == True:
+                    self.update_config = False
+                    #nepi_system.update_nepi_system_configs(system_config, config_file = nepi_system.SYSTEM_CONFIG_FILE)
+                    # self.system_config = system_config
+
 
     def initCb(self, do_updates = False):
-        self.primary_ip_addr = self.get_primary_ip_addr()
+        self.available_wired_interfaces = [self.system_config.get('NEPI_WIRED_INTERFACE','NONE')]
+        self.selected_wired_interface = self.system_config.get('NEPI_STATIC_IP','')
+        self.primary_ip_addr = self.system_config.get('NEPI_STATIC_IP','')
+        recovery_ip_addr = self.system_config.get('NEPI_RECOVERY_IP','')
+        if recovery_ip_addr != self.primary_ip_addr:
+            self.recovery_ip_addr = recovery_ip_addr
+        # Upated Managed Alias IP Addresses
+        managed_ip_addrs=[]
+        if self.system_config is not None:
+            for i in range(10):
+                akey = 'NEPI_ALIAS_IP_' + str(i + 1)
+                if akey in self.system_config.keys():
+                    if self.is_valid_ip(self.system_config.get(akey,'NONE')):
+                        managed_ip_addrs.append(self.system_config[akey])
+        self.managed_ip_addrs = managed_ip_addrs
+        self.msg_if.pub_debug("Starting Init with Managed addrs: " + str(self.managed_ip_addrs))
+        self.found_ip_addrs = [self.primary_ip_addr] + self.managed_ip_addrs
+        if self.recovery_ip_addr != '':
+            self.found_ip_addrs.append(self.recovery_ip_addr)
+
         if self.node_if is not None and self.manages_network == True:
-            self.nepi_config = self.get_nepi_system_config()
 
             # Run Some Checks
             self.msg_if.pub_debug("Init Updating IP List")
-            ip_addrs = self.update_ip_addr_lists()
-
             self.msg_if.pub_debug("Init Checking Internet Connection")
             internet_connected = self.internet_check()
             if internet_connected is None:
@@ -475,16 +581,7 @@ class NetworkMgr:
             self.msg_if.pub_debug("Init Internet Check: " + str(internet_connected))
 
 
-            # Upated Managed Alias IP Addresses
-            managed_ip_addrs=[]
-            if self.nepi_config is not None:
-                for i in range(10):
-                    akey = 'NEPI_ALIAS_IP_' + str(i)
-                    if akey in self.nepi_config.keys():
-                        if self.is_valid_ip(self.nepi_config[akey]):
-                            managed_ip_addrs.append(self.nepi_config[akey])
-            self.managed_ip_addrs = managed_ip_addrs
-            self.msg_if.pub_debug("Starting Init with Managed addrs: " + str(self.managed_ip_addrs))
+          
             
 
              # Update TX Bandwidth Limit setting
@@ -493,7 +590,7 @@ class NetworkMgr:
 
 
             # Update DHCP settings
-            cdhcp_enabled = self.nepi_config['NEPI_WIRED_DHCP_ENABLED'] == 1
+            cdhcp_enabled = self.system_config['NEPI_WIRED_DHCP_ENABLED'] == 1
             self.dhcp_enabled = cdhcp_enabled      
             self.msg_if.pub_debug("Starting Init with DHCP Enabled: " + str(self.dhcp_enabled)) 
             # if self.dhcp_enabled == True and internet_connected == False:
@@ -501,14 +598,14 @@ class NetworkMgr:
             #     success = self.enable_dhcp(self.dhcp_enabled)
             
 
-            wifi_iface = self.nepi_config['NEPI_WIFI_INTERFACE']  
+            wifi_iface = self.system_config['NEPI_WIFI_INTERFACE']  
             if wifi_iface == 'unknown' or wifi_iface == 'NONE':
                 self.wifi_iface = None
             else:
                 self.wifi_iface = wifi_iface
 
             # Update WiFi Enabled settings
-            cwifi_enabled = self.nepi_config['NEPI_WIFI_ENABLED'] == 1
+            cwifi_enabled = self.system_config['NEPI_WIFI_ENABLED'] == 1
             self.wifi_enabled = cwifi_enabled and self.wifi_iface is not None
 
 
@@ -518,7 +615,7 @@ class NetworkMgr:
                 # Update WiFi Low Power settings
                 nlow_power_enabled = False #self.node_if.get_param('wifi_low_power_enabled')
                 low_power_enabled = copy.deepcopy(nlow_power_enabled)
-                clow_power_enabled = self.nepi_config['NEPI_WIFI_LOW_POWER_ENABLED'] == 1
+                clow_power_enabled = self.system_config['NEPI_WIFI_LOW_POWER_ENABLED'] == 1
                 self.low_power_enabled = nlow_power_enabled or clow_power_enabled
                 # if self.low_power_enabled != nlow_power_enabled:
                 #     self.enable_wifi_low_power(self.low_power_enabled)
@@ -527,7 +624,7 @@ class NetworkMgr:
                 # Update WiFi Client settings
                 nclient_enabled = False #self.node_if.get_param('wifi_client_enabled')
                 client_enabled = copy.deepcopy(nclient_enabled)
-                cclient_enabled = self.nepi_config['NEPI_WIFI_CLIENT_ENABLED'] == 1
+                cclient_enabled = self.system_config['NEPI_WIFI_CLIENT_ENABLED'] == 1
                 self.wifi_client_enabled = nclient_enabled or cclient_enabled
 
 
@@ -540,7 +637,7 @@ class NetworkMgr:
                 #     self.enable_wifi_client(self.wifi_client_enabled)
                 
                 nwifi_client_ssid = 'NONE' #self.node_if.get_param('wifi_client_ssid')
-                cwifi_client_ssid = self.nepi_config['NEPI_WIFI_CLIENT_ID']
+                cwifi_client_ssid = self.system_config['NEPI_WIFI_CLIENT_ID']
                 if nwifi_client_ssid == 'NONE' or nwifi_client_ssid == '' or nwifi_client_ssid is None:
                     nwifi_client_ssid=cwifi_client_ssid
                 if nwifi_client_ssid == '' or nwifi_client_ssid is None:
@@ -548,7 +645,7 @@ class NetworkMgr:
                 self.wifi_client_ssid = nwifi_client_ssid
                 
                 nwifi_client_passphrase = 'NONE' #self.node_if.get_param('wifi_client_passphrase')
-                cwifi_client_passphrase = self.nepi_config['NEPI_WIFI_CLIENT_PW']
+                cwifi_client_passphrase = self.system_config['NEPI_WIFI_CLIENT_PW']
                 if nwifi_client_passphrase == 'NONE' or nwifi_client_passphrase == '' or nwifi_client_passphrase is None:
                     nwifi_client_passphrase=cwifi_client_passphrase
                 if nwifi_client_passphrase == '' or nwifi_client_passphrase is None:
@@ -561,14 +658,14 @@ class NetworkMgr:
                 
                 # Update WiFi Access Point settings
                 nap_enabled = False #self.node_if.get_param('wifi_ap_enabled')
-                cap_enabled = self.nepi_config['NEPI_WIFI_CLIENT_ENABLED'] == 1
+                cap_enabled = self.system_config['NEPI_WIFI_CLIENT_ENABLED'] == 1
                 self.ap_enabled = nap_enabled or cap_enabled
 
                         
                 nwifi_ap_ssid = 'NONE' #self.node_if.get_param('wifi_ap_ssid')
                 cwifi_ap_ssid = 'NONE'
                 try:
-                    cwifi_ap_ssid = self.nepi_config['NEPI_HOTSPOT_ID']
+                    cwifi_ap_ssid = self.system_config['NEPI_HOTSPOT_ID']
                 except:
                     pass
                 if nwifi_ap_ssid == 'NONE' or nwifi_ap_ssid == '' or nwifi_ap_ssid is None:
@@ -580,7 +677,7 @@ class NetworkMgr:
                 nwifi_ap_passphrase = 'NONE' # self.node_if.get_param('wifi_ap_passphrase')
                 cwifi_ap_passphrase = 'NONE'
                 try:
-                    cwifi_ap_passphrase = self.nepi_config['NEPI_HOTSPOT_PW']
+                    cwifi_ap_passphrase = self.system_config['NEPI_HOTSPOT_PW']
                 except:
                     pass                    
                 if nwifi_ap_passphrase == 'NONE' or nwifi_ap_passphrase == '' or nwifi_ap_passphrase is None:
@@ -605,11 +702,12 @@ class NetworkMgr:
             self.msg_if.pub_debug("Starting Init with Wifi AP Enabled: " + str(self.wifi_ap_enabled))
             self.msg_if.pub_debug("Starting Init with Wifi AP ssid: " + str(self.wifi_ap_ssid))
             self.msg_if.pub_debug("Starting Init with Wifi AP password: " + str(self.wifi_ap_passphrase))
-            
+
 
             
 
             if do_updates == True:
+                self.update_config = True
                 pass
         
             #self.msg_if.pub_debug("Ending Init with Managed addrs: " + str(self.managed_ip_addrs))
@@ -674,10 +772,7 @@ class NetworkMgr:
 
 
     def networkIpCheckCb(self, timer):
-        #self.msg_if.pub_debug("Debugging: Entering Network Check process")
-        found_ip_addrs = self.update_ip_addr_lists()         
-        nepi_sdk.start_timer_process(5, self.networkIpCheckCb, oneshot = True)
-
+        self.system_status_str = ''   # Clear last msg
 
     def internetCheckCb(self, timer):
         #self.msg_if.pub_debug("Debugging: Entering Internet Check process")
@@ -706,39 +801,7 @@ class NetworkMgr:
     ### Util Functions
 
 
-
-    def get_nepi_system_config(self):
-        return nepi_system.get_nepi_config()
-
-    def get_primary_ip_addr(self):
-        primary_ip_addr = self.nepi_config['NEPI_STATIC_IP']
-        return primary_ip_addr
-
-
-    def update_ip_addr_lists(self):
-        #self.msg_if.pub_debug("Debugging: Scanning For IP Addresses")
-        self.primary_ip_addr = self.get_primary_ip_addr()
-        last_ip_addrs = copy.deepcopy(self.found_ip_addrs)
-        managed_ips = self.managed_ip_addrs
-        dhcp_ip_addr = 'uknown'
-        rep_ips = [self.primary_ip_addr] + managed_ips
-        found_ip_addrs = rep_ips
-       
-        self.network_checked = True
-
-        self.found_ip_addrs = found_ip_addrs
-        if last_ip_addrs != self.found_ip_addrs:
-            self.msg_if.pub_debug("Return IPs: " + str(rep_ips))
-            self.msg_if.pub_debug("Found IPs: " + str(self.found_ip_addrs))
-            self.msg_if.pub_debug("Managed IPs: " + str(managed_ips))
-            self.msg_if.pub_debug("DHCP IP: " + str(dhcp_ip_addr))
-
-        # if self.dhcp_ip_addr != '' and self.dhcp_enabled == False and self.internet_connected == True:
-        #     [self.dhcp_enabled,self.dhdhcp_enable_state] = [True,True]
-
-        return found_ip_addrs
-
-   
+  
            
     def check_wifi_client_connected(self):
 
@@ -974,69 +1037,108 @@ class NetworkMgr:
 
     def add_ip(self, addr):
         success = False
-        if True == self.is_valid_ip(addr):
-            if addr not in self.found_ip_addrs:
-                if addr != self.primary_ip_addr and addr != '0.0.0.0/24': # and addr != self.dhcp_ip_addr:
-                    if addr not in self.managed_ip_addrs:
-                        self.managed_ip_addrs = [addr]
-                        self.publish_status()
-                        # if self.node_if is not None:
-                        #     self.node_if.set_param('managed_ip_addrs',self.managed_ip_addrs)
-                        # self.save_config()
-                    self.found_ip_addrs.append(addr)
-                    success = self.publish_status()
-                    ### Update ETC Files
-                    nepi_system.update_nepi_system_config("NEPI_ALIAS_IPS",addr)
-                    etc_update_script = self.NEPI_ETC_UPDATE_SCRIPTS_PATH + "/update_etc_wired_aliases.sh"
-                    subprocess.call([etc_update_script])
-                    nepi_sdk.sleep(1)
-                    self.nepi_config = self.get_nepi_system_config()
-                    ####################
-                    self.msg_if.pub_debug("Added IP address: " + str(addr))
-
-                    success = True
+        if self.nepi_service_running == True:
+            if True == self.is_valid_ip(addr):
+                if addr not in self.found_ip_addrs:
+                    if addr != self.recovery_ip_addr and addr != self.primary_ip_addr and addr != '0.0.0.0/24': # and addr != self.dhcp_ip_addr:
+                        if addr not in self.managed_ip_addrs:
+                            self.publish_status()
+                            # if self.node_if is not None:
+                            #     self.node_if.set_param('managed_ip_addrs',self.managed_ip_addrs)
+                            # self.save_config()
+                        self.found_ip_addrs.append(addr)
+                        success = self.publish_status()
+                        ### Update ETC Files
+                        system_config = nepi_system.load_nepi_system_config()
+                        config_name = None
+                        for i in range(10):
+                            check_num = i + 1
+                            check_name = 'NEPI_ALIAS_IP_' + str(check_num)
+                            if system_config.get(check_name,"NONE") == "NONE":
+                                config_name = check_name
+                                break
+                        if config_name is None:
+                            self.msg_if.pub_warn("Adding IP address: " + str(config_name) + " : " + str(addr))
+                        if config_name is not None:
+                            self.msg_if.pub_warn("Updating NEPI System Config: " + str([config_name,addr]))
+                            self.managed_ip_addrs.append(addr)
+                            nepi_system.update_nepi_system_config(config_name,addr)
+                            nepi_sdk.sleep(1)
+                            self.msg_if.pub_warn("Calling NEPI Wired Alias Update Script")
+                            etc_update_script = self.NEPI_ETC_UPDATE_SCRIPTS_PATH + "/update_etc_wired_aliases.sh"
+                            subprocess.call([etc_update_script])
+                            ####################
+                            self.msg_if.pub_warn("Added IP address: " + str(addr))
+                            success = True
+                    else:
+                        self.msg_if.pub_warn("Unable to add IP address: " + str(addr))
                 else:
-                    self.msg_if.pub_debug("Unable to add IP address: " + str(addr))
+                    self.msg_if.pub_warn("IP address already in system: " + str(addr))
             else:
-                self.msg_if.pub_debug("IP address already in system: " + str(addr))
-        else:
-            self.msg_if.pub_debug("Unable to add invalid/ineligible IP address: " + str(addr))
+                self.msg_if.pub_warn("Unable to add invalid/ineligible IP address: " + str(addr))
         return success
         
 
 
     def removeIpCb(self, addr_msg):
-        self.msg_if.pub_debug("Recieved Remove IP address: " + str(addr_msg.data))
+        self.msg_if.pub_warn("Recieved Remove IP address: " + str(addr_msg.data))
         addr = addr_msg.data
         self.remove_ip(addr)
 
 
     def remove_ip(self, addr):
         success = False
-        if True == self.is_valid_ip(addr):
-            if addr in self.found_ip_addrs:
-                if addr in self.managed_ip_addrs:
-                    self.managed_ip_addrs.remove(addr)
-                    self.publish_status()
-                    if addr != self.primary_ip_addr : # and addr != self.dhcp_ip_addr:
-                        self.found_ip_addrs.remove(addr)
-                        success = self.publish_status()
-                        ### Update ETC Files
-                        nepi_system.update_nepi_system_config("NEPI_ALIAS_IPS","NONE")
-                        etc_update_script = self.NEPI_ETC_UPDATE_SCRIPTS_PATH + "/update_etc_wired_aliases.sh"
-                        subprocess.call([etc_update_script])
-                        nepi_sdk.sleep(1)
-                        self.nepi_config = self.get_nepi_system_config()
-                        ####################
-                        self.msg_if.pub_debug("Removed IP address: " + str(addr))
-                        # if self.node_if is not None:
-                        #     self.node_if.set_param('managed_ip_addrs',self.managed_ip_addrs)
-                        # self.save_config()
-                        success = True
+        if self.nepi_service_running == True:
+            if True == self.is_valid_ip(addr):
+                if addr in self.found_ip_addrs:
+                    if addr in self.managed_ip_addrs:
+                
+                        if addr != self.recovery_ip_addr and addr != self.primary_ip_addr : # and addr != self.dhcp_ip_addr:
+                            system_config = copy.deepcopy(self.system_config)
+                            self.msg_if.pub_warn("Checking for NEPI IP match in System Config: " + str(addr),
+                                                      data = system_config)
+                            self.found_ip_addrs.remove(addr)
+                            success = self.publish_status()
+                            ### Update ETC Files
+                           
+                            config_name = None
+                            ip_num = -1
+                            for i in range(10):
+                                check_num = i + 1
+                                check_name = 'NEPI_ALIAS_IP_' + str(check_num)
+                                self.msg_if.pub_warn("Checking for NEPI IP match: " + str(check_name),
+                                                      data = [system_config.get(check_name,"NONE"),addr])
+                                if system_config.get(check_name,"NONE") == addr:
+                                    ip_num = check_num
+                                    config_name = check_name
+                                    break
+
+
+                            
+                            if config_name is None:
+                                self.msg_if.pub_warn("IP address Not Managed by NEPI: " + str(addr), data = self.managed_ip_addrs)
+                            else:
+                                self.msg_if.pub_warn("Removing IP address: " + str(config_name) + " : " + str(addr))
+                                self.managed_ip_addrs.remove(addr)
+                                if ip_num != -1:
+                                    nepi_system.update_nepi_system_config(config_name,"NONE")
+                                    self.msg_if.pub_warn("Updated NEPI System Config: " + str([config_name,"NONE"]))
+                                    nepi_sdk.sleep(1)
+                                    self.msg_if.pub_warn("Calling NEPI Wired Alias Update Script")
+                                    etc_update_script = self.NEPI_ETC_UPDATE_SCRIPTS_PATH + "/update_etc_wired_aliases.sh"
+                                    subprocess.call([etc_update_script])
+                                    ####################
+                                    self.msg_if.pub_warn("Removed IP address: " + str(addr))
+                                    # if self.node_if is not None:
+                                    #     self.node_if.set_param('managed_ip_addrs',self.managed_ip_addrs)
+                                    # self.save_config()
+                                    success = True
+                        else:
+                            self.msg_if.pub_warn("Can't Remove Primary or Recovery IPs: " + str(addr))
+                else:
+                    self.msg_if.pub_warn("IP address not found in system IPs: " + str(addr), data = self.found_ip_addrs)
             else:
-                self.msg_if.pub_debug("Unable to remove invalid/ineligible IP address: " + str(addr))
-        else:
-            self.msg_if.pub_debug("IP address not found in system: " + str(addr))
+                self.msg_if.pub_warn("Unable to remove invalid/ineligible IP address: " + str(addr))
         return success
 
 
@@ -1051,38 +1153,39 @@ class NetworkMgr:
 
     def set_upload_bw_limit(self,limit):
         # First, update param server
-        self.tx_bw_limit_mbps = limit
-        self.publish_status()
+        if self.nepi_service_running == True:
+            self.tx_bw_limit_mbps = limit
+            self.publish_status()
 
-        self.msg_if.pub_debug("TX bandwidth limits currently not supported in NEPI Containers")
-        # else:
-        #     # Always clear the current settings
-        #     try:
-        #         with self.network_lock:
-        #             subprocess.call([self.WONDERSHAPER_CALL, '-a', self.NET_IFACE, '-c'])
-        #     except Exception as e:
-        #         self.msg_if.pub_debug("Unable to clear current bandwidth limits: " + str(e))
-        #         return
+            self.msg_if.pub_debug("TX bandwidth limits currently not supported in NEPI Containers")
+            # else:
+            #     # Always clear the current settings
+            #     try:
+            #         with self.network_lock:
+            #             subprocess.call([self.WONDERSHAPER_CALL, '-a', self.NET_IFACE, '-c'])
+            #     except Exception as e:
+            #         self.msg_if.pub_debug("Unable to clear current bandwidth limits: " + str(e))
+            #         return
 
-        #     if self.tx_bw_limit_mbps < 0: #Sentinel values to clear limits
-        #         self.msg_if.pub_debug("Cleared bandwidth limits")
-        #         return
+            #     if self.tx_bw_limit_mbps < 0: #Sentinel values to clear limits
+            #         self.msg_if.pub_debug("Cleared bandwidth limits")
+            #         return
 
-        #     # Now acquire the param from param server and update
-        #     bw_limit_kbps = self.tx_bw_limit_mbps* 1000
-        #     if self.in_container == True:
-        #         pass 
-        #     else:
-        #         try:
-        #             with self.network_lock:
-        #                 subprocess.call([self.WONDERSHAPER_CALL, '-a', self.NET_IFACE, '-u', str(bw_limit_kbps)])
-        #             self.msg_if.pub_debug("Updated TX bandwidth limit to " + str(self.tx_bw_limit_mbps) + " Mbps")
-        #             #self.tx_byte_cnt_deque.clear()
-        #         except Exception as e:
-        #             self.msg_if.pub_debug("Unable to set upload bandwidth limit: " + str(e))
-        #     # if self.node_if is not None:
-        #     #     self.node_if.set_param('tx_bw_limit_mbps', msg.data)
-        #     #     success = self.save_config()
+            #     # Now acquire the param from param server and update
+            #     bw_limit_kbps = self.tx_bw_limit_mbps* 1000
+            #     if self.in_container == True:
+            #         pass 
+            #     else:
+            #         try:
+            #             with self.network_lock:
+            #                 subprocess.call([self.WONDERSHAPER_CALL, '-a', self.NET_IFACE, '-u', str(bw_limit_kbps)])
+            #             self.msg_if.pub_debug("Updated TX bandwidth limit to " + str(self.tx_bw_limit_mbps) + " Mbps")
+            #             #self.tx_byte_cnt_deque.clear()
+            #         except Exception as e:
+            #             self.msg_if.pub_debug("Unable to set upload bandwidth limit: " + str(e))
+            #     # if self.node_if is not None:
+            #     #     self.node_if.set_param('tx_bw_limit_mbps', msg.data)
+            #     #     success = self.save_config()
 
 
 
@@ -1098,22 +1201,21 @@ class NetworkMgr:
 
     def enable_dhcp(self, enabled):
         success = False
-        self.dhcp_enabled = enabled
-        self.publish_status()
-        ### Update ETC Files
-        update_val=0
-        if enabled == True:
-            update_val=1
-        #nepi_system.update_nepi_system_config("NEPI_WIRED_DHCP_ENABLED",update_val)
-        etc_update_script = self.NEPI_ETC_UPDATE_SCRIPTS_PATH + "/update_etc_wired_dhcp.sh"
-        subprocess.call([etc_update_script])
-        nepi_sdk.sleep(1)
-        self.nepi_config = self.get_nepi_system_config()
-        ####################
-        # if self.node_if is not None:
-        #     self.node_if.set_param('dhcp_enabled', self.dhcp_enabled)
-        #     success = self.save_config()
-        self.dhcp_connecting = False
+        if self.nepi_service_running == True:
+            self.dhcp_enabled = enabled
+            self.publish_status()
+            ### Update ETC Files
+            update_val=0
+            if enabled == True:
+                update_val=1
+            #nepi_system.update_nepi_system_config("NEPI_WIRED_DHCP_ENABLED",update_val)
+            etc_update_script = self.NEPI_ETC_UPDATE_SCRIPTS_PATH + "/update_etc_wired_dhcp.sh"
+            subprocess.call([etc_update_script])
+            ####################
+            # if self.node_if is not None:
+            #     self.node_if.set_param('dhcp_enabled', self.dhcp_enabled)
+            #     success = self.save_config()
+            self.dhcp_connecting = False
         return success
        
 
@@ -1128,21 +1230,20 @@ class NetworkMgr:
 
     def enable_wifi(self, enabled):
         success = False
-        if self.wifi_iface is not None and self.wifi_client_connecting == False:
-            self.wifi_enabled = enabled
-            self.publish_status()
-            ### Update ETC Files
-            update_val=0
-            if enabled == True:
-                update_val=1
-            nepi_system.update_nepi_system_config("NEPI_WIFI_ENABLED",update_val)
-            etc_update_script = self.NEPI_ETC_UPDATE_SCRIPTS_PATH + "/update_etc_wifi_enable.sh"
-            subprocess.call([etc_update_script])
-            nepi_sdk.sleep(1)
-            self.nepi_config = self.get_nepi_system_config()
-            ####################
-            # if self.node_if is not None:
-            #     self.node_if.set_param('dhcp_enabled', self.dhcp_enabled)
+        if self.nepi_service_running == True:
+            if self.wifi_iface is not None and self.wifi_client_connecting == False:
+                self.wifi_enabled = enabled
+                self.publish_status()
+                ### Update ETC Files
+                update_val=0
+                if enabled == True:
+                    update_val=1
+                nepi_system.update_nepi_system_config("NEPI_WIFI_ENABLED",update_val)
+                etc_update_script = self.NEPI_ETC_UPDATE_SCRIPTS_PATH + "/update_etc_wifi_enable.sh"
+                subprocess.call([etc_update_script])
+                ####################
+                # if self.node_if is not None:
+                #     self.node_if.set_param('dhcp_enabled', self.dhcp_enabled)
         return success
 
     def setWifiLowPowerCb(self, msg):
@@ -1151,20 +1252,21 @@ class NetworkMgr:
 
     def set_wifi_low_power(self, enabled):
         success = False
-        if self.wifi_iface is not None and self.wifi_low_power_enabled != enabled and self.wifi_client_connecting == False:
-            self.wifi_low_power_enabled = enabled
-            self.publish_status()
-            ### Update ETC Files
-            update_val=0
-            if enabled == True:
-                update_val=1
-            nepi_system.update_nepi_system_config("NEPI_WIFI_LOW_POWER_ENABLED",update_val)
-            etc_update_script = self.NEPI_ETC_UPDATE_SCRIPTS_PATH + "/update_etc_wifi_low_power.sh"
-            subprocess.call([etc_update_script])
-            nepi_sdk.sleep(1)
-            ####################
-            # if self.node_if is not None:
-            #     self.node_if.set_param('wifi_low_power_enabled', enabled)
+        if self.nepi_service_running == True:
+            if self.wifi_iface is not None and self.wifi_low_power_enabled != enabled and self.wifi_client_connecting == False:
+                self.wifi_low_power_enabled = enabled
+                self.publish_status()
+                ### Update ETC Files
+                update_val=0
+                if enabled == True:
+                    update_val=1
+                nepi_system.update_nepi_system_config("NEPI_WIFI_LOW_POWER_ENABLED",update_val)
+                etc_update_script = self.NEPI_ETC_UPDATE_SCRIPTS_PATH + "/update_etc_wifi_low_power.sh"
+                subprocess.call([etc_update_script])
+                nepi_sdk.sleep(1)
+                ####################
+                # if self.node_if is not None:
+                #     self.node_if.set_param('wifi_low_power_enabled', enabled)
         return success
 
 
@@ -1184,16 +1286,17 @@ class NetworkMgr:
 
     def enable_wifi_client(self,enabled):
         success = False
-        if self.wifi_enabled == False:
-            self.msg_if.pub_debug("Cannot enabled WiFi access point - system has no WiFi adapter")
-            return False
-        #self.msg_if.pub_debug("Checking if can enable wifi: " + str([self.wifi_iface is not None, self.wifi_client_enabled != enabled, self.wifi_client_connecting == False]))
-        if self.wifi_iface is not None and self.wifi_client_connecting == False:
-            self.wifi_client_enabled = enabled
-            self.publish_status()
-            #Update credentials file
-            success = self.set_wifi_client(self.wifi_client_ssid, self.wifi_client_passphrase)
-            # self.node_if.set_param('wifi_client_enabled', enabled)
+        if self.nepi_service_running == True:
+            if self.wifi_enabled == False:
+                self.msg_if.pub_debug("Cannot enabled WiFi access point - system has no WiFi adapter")
+                return False
+            #self.msg_if.pub_debug("Checking if can enable wifi: " + str([self.wifi_iface is not None, self.wifi_client_enabled != enabled, self.wifi_client_connecting == False]))
+            if self.wifi_iface is not None and self.wifi_client_connecting == False:
+                self.wifi_client_enabled = enabled
+                self.publish_status()
+                #Update credentials file
+                success = self.set_wifi_client(self.wifi_client_ssid, self.wifi_client_passphrase)
+                # self.node_if.set_param('wifi_client_enabled', enabled)
         return success
 
 
@@ -1216,64 +1319,67 @@ class NetworkMgr:
 
     def set_wifi_client(self, ssid, passphrase):
         success = False
+        if self.nepi_service_running == True:
+            if self.wifi_enabled == False:
+                self.msg_if.pub_debug("Cannot enable WiFi access point - system has no WiFi adapter")
+                return False
+            if self.wifi_enabled == False:
+                self.msg_if.pub_debug("Cannot enable WiFi access point - WiFi adapter not enabled")
+                return False
+            
+            if self.wifi_client_connecting == False and self.wifi_client_enabled == True: # and self.clock_skewed == False:
+                self.msg_if.pub_debug("Checking if Wifi credential have changed")
+                # Get current state
+                if ssid == 'None' or ssid == '':
+                    ssid == 'NONE'
+                if passphrase == 'None' or passphrase == '':
+                    passphrase == 'NONE'
+                self.msg_if.pub_debug("Using WiFi client credentials (SSID: " + ssid + ", Passphrase: " + passphrase + ")")
 
-        if self.wifi_enabled == False:
-            self.msg_if.pub_debug("Cannot enable WiFi access point - system has no WiFi adapter")
-            return False
-        if self.wifi_enabled == False:
-            self.msg_if.pub_debug("Cannot enable WiFi access point - WiFi adapter not enabled")
-            return False
-        
-        if self.wifi_client_connecting == False and self.wifi_client_enabled == True: # and self.clock_skewed == False:
-            self.msg_if.pub_debug("Checking if Wifi credential have changed")
-            # Get current state
-            if ssid == 'None' or ssid == '':
-                ssid == 'NONE'
-            if passphrase == 'None' or passphrase == '':
-                passphrase == 'NONE'
-            self.msg_if.pub_debug("Using WiFi client credentials (SSID: " + ssid + ", Passphrase: " + passphrase + ")")
 
+                self.msg_if.pub_debug("Disabling Wired DHCP") 
+                self.dhcp_enabled = False
+                self.publish_status()
 
-            self.msg_if.pub_debug("Disabling Wired DHCP") 
-            self.dhcp_enabled = False
+                self.msg_if.pub_debug("Connecting WiFi client with credentials (SSID: " + ssid + ", Passphrase: " + passphrase + ")")
+                self.wifi_client_connecting = True
+                self.wifi_client_connected = False
+
+                if ssid != "NONE":
+                    self.wifi_client_trying = True
+                else:
+                    self.wifi_client_trying = False
+            
+
+                ### Update ETC Files
+                update_dict = dict()
+                update_dict["NEPI_WIFI_CLIENT_ID"] = ssid
+                update_dict["NEPI_WIFI_CLIENT_PW"] = passphrase
+                update_dict["NEPI_WIFI_CLIENT_ENABLED"] = 1
+                nepi_system.update_nepi_system_configs(update_dict)
+
+                etc_update_script = self.NEPI_ETC_UPDATE_SCRIPTS_PATH + "/update_etc_wifi_client.sh"
+                try:
+                    subprocess.call([etc_update_script])
+                    nepi_sdk.sleep(1)
+                    self.msg_if.pub_debug("Updated WiFi Client Network")
+                    success = True
+                except Exception as e:
+                    self.msg_if.pub_debug("Update WiFi Client Network subprocess failed: " + str(e))
+                    success = False
+                        
+
+            # if success == True and self.node_if is not None:
+            #     self.node_if.set_param("wifi_client_ssid", ssid)
+            #     self.node_if.set_param("wifi_client_passphrase", passphrase)
+            #     success = self.save_config()
             self.publish_status()
 
-            self.msg_if.pub_debug("Connecting WiFi client with credentials (SSID: " + ssid + ", Passphrase: " + passphrase + ")")
-            self.wifi_client_connecting = True
-            self.wifi_client_connected = False
-
-            if ssid != "NONE":
-                self.wifi_client_trying = True
-            else:
-                self.wifi_client_trying = False
-        
-
-            ### Update ETC Files
-            nepi_system.update_nepi_system_config("NEPI_WIFI_CLIENT_ID",ssid)
-            nepi_system.update_nepi_system_config("NEPI_WIFI_CLIENT_PW",passphrase)
-            nepi_system.update_nepi_system_config("NEPI_WIFI_CLIENT_ENABLED",1)
-            etc_update_script = self.NEPI_ETC_UPDATE_SCRIPTS_PATH + "/update_etc_wifi_client.sh"
-            try:
-                subprocess.call([etc_update_script])
-                nepi_sdk.sleep(1)
-                self.msg_if.pub_debug("Updated WiFi Client Network")
-                success = True
-            except Exception as e:
-                self.msg_if.pub_debug("Update WiFi Client Network subprocess failed: " + str(e))
-                success = False
-                     
-
-        # if success == True and self.node_if is not None:
-        #     self.node_if.set_param("wifi_client_ssid", ssid)
-        #     self.node_if.set_param("wifi_client_passphrase", passphrase)
-        #     success = self.save_config()
-        self.publish_status()
-
-        #### Clear the connecting flag
-        self.msg_if.pub_debug("WiFi Client Update process complete")
-        self.wifi_client_connecting = False
-        nepi_sdk.sleep(1)
-        ssid = self.check_wifi_client_connected()
+            #### Clear the connecting flag
+            self.msg_if.pub_debug("WiFi Client Update process complete")
+            self.wifi_client_connecting = False
+            nepi_sdk.sleep(1)
+            ssid = self.check_wifi_client_connected()
         return success
 
 
@@ -1285,45 +1391,47 @@ class NetworkMgr:
 
     def enable_wifi_access_point(self,enabled):    
         success = True
-        is_enabled = copy.deepcopy(self.wifi_ap_enabled)
-        self.wifi_ap_enabled = enabled
-        self.publish_status()
+        if self.nepi_service_running == True:
+            is_enabled = copy.deepcopy(self.wifi_ap_enabled)
+            self.wifi_ap_enabled = enabled
+            self.publish_status()
 
-        if self.wifi_enabled == False:
-            self.msg_if.pub_debug("Cannot enable WiFi access point - WiFi adapter not enabled")
-            return False
-        #if enabled != is_enabled:
-        self.wifi_ap_enabled = enabled
-        success = self.publish_status()
-        self.set_wifi_ap()
-        # if self.node_if is not None:
-        #     self.node_if.set_param("wifi_wifi_ap_enabled", enabled)
-        #     success = self.save_config()
+            if self.wifi_enabled == False:
+                self.msg_if.pub_debug("Cannot enable WiFi access point - WiFi adapter not enabled")
+                return False
+            #if enabled != is_enabled:
+            self.wifi_ap_enabled = enabled
+            success = self.publish_status()
+            self.set_wifi_ap()
+            # if self.node_if is not None:
+            #     self.node_if.set_param("wifi_wifi_ap_enabled", enabled)
+            #     success = self.save_config()
         return True
 
 
     def setWifiApCredentialsCb(self, msg):
         success = False
-        self.msg_if.pub_debug("Recieved set wifi access point msg: " + str(msg))
-        self.wifi_ap_ssid = msg.ssid
-        self.wifi_ap_passphrase = msg.passphrase
-
-        if self.wifi_enabled == False:
-            self.msg_if.pub_debug("Cannot enable WiFi access point - system has no WiFi adapter")
-            return False
-        if self.wifi_enabled == False:
-            self.msg_if.pub_debug("Cannot enable WiFi access point - WiFi adapter not enabled")
-            return False
-
-        if self.wifi_ap_ssid != msg.ssid or self.wifi_ap_passphrase != msg.passphrase:
+        if self.nepi_service_running == True:
+            self.msg_if.pub_debug("Recieved set wifi access point msg: " + str(msg))
             self.wifi_ap_ssid = msg.ssid
             self.wifi_ap_passphrase = msg.passphrase
-            success = self.publish_status()
-            self.set_wifi_ap()
-            # if self.node_if is not None:
-            #     self.node_if.set_param("wifi_ap_ssid", msg.ssid)
-            #     self.node_if.set_param("wifi_ap_passphrase", msg.passphrase)
-            #     success = self.save_config()
+
+            if self.wifi_enabled == False:
+                self.msg_if.pub_debug("Cannot enable WiFi access point - system has no WiFi adapter")
+                return False
+            if self.wifi_enabled == False:
+                self.msg_if.pub_debug("Cannot enable WiFi access point - WiFi adapter not enabled")
+                return False
+
+            if self.wifi_ap_ssid != msg.ssid or self.wifi_ap_passphrase != msg.passphrase:
+                self.wifi_ap_ssid = msg.ssid
+                self.wifi_ap_passphrase = msg.passphrase
+                success = self.publish_status()
+                self.set_wifi_ap()
+                # if self.node_if is not None:
+                #     self.node_if.set_param("wifi_ap_ssid", msg.ssid)
+                #     self.node_if.set_param("wifi_ap_passphrase", msg.passphrase)
+                #     success = self.save_config()
         return success
 
 
@@ -1331,17 +1439,18 @@ class NetworkMgr:
     def set_wifi_ap(self):
         self.msg_if.pub_debug("Updating Wifi Access Point with : " + str(self.wifi_ap_ssid) + " " + str(self.wifi_ap_ssid))
         success = False
-        if self.wifi_ap_enabled is True and self.wifi_iface is not None:
-            if self.wifi_ap_ssid != "":
-                ### Update ETC Files
-                nepi_system.update_nepi_system_config("NEPI_HOTSPOT_ENABLED",1)
-                nepi_system.update_nepi_system_config("NEPI_HOTSPOT_ID",self.wifi_ap_ssid)
-                nepi_system.update_nepi_system_config("NEPI_HOTSPOT_PW",self.wifi_ap_passphrase)
-                etc_update_script = self.NEPI_ETC_UPDATE_SCRIPTS_PATH + "/update_etc_wifi_access_point.sh"
-                subprocess.call([etc_update_script])
-                nepi_sdk.sleep(1)
-                success = True
-                ####################            
+        if self.nepi_service_running == True:
+            if self.wifi_ap_enabled is True and self.wifi_iface is not None:
+                if self.wifi_ap_ssid != "":
+                    ### Update ETC Files
+                    nepi_system.update_nepi_system_config("NEPI_HOTSPOT_ENABLED",1)
+                    nepi_system.update_nepi_system_config("NEPI_HOTSPOT_ID",self.wifi_ap_ssid)
+                    nepi_system.update_nepi_system_config("NEPI_HOTSPOT_PW",self.wifi_ap_passphrase)
+                    etc_update_script = self.NEPI_ETC_UPDATE_SCRIPTS_PATH + "/update_etc_wifi_access_point.sh"
+                    subprocess.call([etc_update_script])
+                    nepi_sdk.sleep(1)
+                    success = True
+                    ####################            
                     
         return success
 
@@ -1402,11 +1511,15 @@ class NetworkMgr:
 
         self.status_msg.manages_network = self.manages_network
         # Wired Info
+
+
         self.status_msg.ip_addrs = self.found_ip_addrs 
+        self.status_msg.available_wired_interfaces = self.available_wired_interfaces
+        self.status_msg.selected_wired_interface = self.selected_wired_interface
+        self.status_msg.recovery_ip_addr = self.recovery_ip_addr
         self.status_msg.primary_ip_addr = self.primary_ip_addr
         self.status_msg.managed_ip_addrs = self.managed_ip_addrs
         self.status_msg.dhcp_enabled =  self.dhcp_enabled 
-        
         
         # WiFi Info
         self.status_msg.has_wifi =  (self.wifi_iface is not None) 
@@ -1433,7 +1546,7 @@ class NetworkMgr:
         self.status_msg.dhcp_ip_addr =  self.dhcp_ip_addr
         self.status_msg.internet_connected = self.internet_connected
 
-        #self.msg_if.pub_debug("Publishing Network Status Msg: " + str(self.status_msg))
+        #self.msg_if.pub_warn("Publishing Network Status Msg: " + str(self.status_msg), throttle_s = 10)
         if self.node_if is not None:
             self.node_if.publish_pub('status_pub', self.status_msg)
             #self.msg_if.pub_debug("Published Network Status Msg: " + str(self.status_msg))
