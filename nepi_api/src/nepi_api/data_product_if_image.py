@@ -4869,7 +4869,7 @@ class BaseImageIF(DataProductIF):
 
     def _publish_status(self):
             if self.node_if is not None:
-                status_msg = self.update_status_msg(self,status_msg)
+                status_msg = self.update_status_msg(self.status_msg)
                 self.node_if.publish_pub(self.node_if_prefix + 'throttled_status_pub', status_msg)
 
     def _throttledStatusCb(self, timer):
