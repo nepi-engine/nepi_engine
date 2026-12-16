@@ -438,6 +438,12 @@ class NavPoseIF(NodeIF):
 
     def update_status_msg(self, status_msg):
 
+        self.status_pub_rate = 3
+
+        navpose_msg = copy.deepcopy(self.navpose_msg)
+        if navpose_msg is None:
+
+            status_msg.navpose_msg = self.get_navpose_msg()
         avg_rate = 0
         if len(self.time_list) > 0:
             avg_time = sum(self.time_list) / len(self.time_list)

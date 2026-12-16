@@ -207,6 +207,8 @@ class BaseImageIF(DataProductIF):
 
     ready = False
 
+    THROTTLED_STATUS_RATE = 5
+
     DEFUALT_IMG_WIDTH_PX = 700
     DEFUALT_IMG_HEIGHT_PX = 400
 
@@ -444,7 +446,7 @@ class BaseImageIF(DataProductIF):
     depth_map_ns = ''
     pointcloud_ns = ''
     
-
+    last_throttled_status_time = 0
     def __init__(self, 
                 name,
                 namespace , 
@@ -798,6 +800,13 @@ class BaseImageIF(DataProductIF):
                 'msg': Image,
                 'namespace': self.namespace,
                 'topic': '',
+                'qsize': 1,
+                'latch': False
+            },
+            'throttled_status_pub': {
+                'msg': ImageStatus,
+                'namespace': self.namespace,
+                'topic': 'status_throttled',
                 'qsize': 1,
                 'latch': False
             }
@@ -2122,7 +2131,11 @@ class BaseImageIF(DataProductIF):
 
         self.msg_if.pub_debug("Staring updater process" )
         nepi_sdk.start_timer_process(1.0, self._updaterCb, oneshot = True)
-
+        throttled_status_pub_rate = self.THROTTLED_STATUS_RATE
+            if self.throttled_status_pub_rate < 1:
+                self.throttled_status_pub_rate = 1
+        throttled_status_pub_delay = float(1) / self.throttled_status_pub_rate 
+        nepi_sdk.start_timer_process(throttled_status_pub_delay, self._throttledStatusCb)
 
 
         ##############################
@@ -2577,7 +2590,7 @@ class BaseImageIF(DataProductIF):
         self.x_scaler = 1
         self.y_scaler = 1
 
-        self.publish_status()
+        self._publish_status()
 
     # def reset(self):
     #     """Reset the image interface to its initialized state."""
@@ -2756,7 +2769,7 @@ class BaseImageIF(DataProductIF):
         if width_deg > 10 and self.width_deg != width_deg:
             self.msg_if.pub_debug("Setting width deg: " + str(width_deg) , throttle_s = 5)
             self.width_deg = width_deg
-            self.publish_status() # Updated inline here   
+            self._publish_status() # Updated inline here   
             if self.node_if is not None:
                 self.node_if.set_param(self.node_if_prefix + 'width_deg', width_deg)
         return self.width_deg
@@ -2766,7 +2779,7 @@ class BaseImageIF(DataProductIF):
             width_deg = round(width_deg * self.width_org / self.width_proc , 2)
             if self.width_deg != width_deg:
                 self.width_deg = width_deg
-                self.publish_status() # Updated inline here   
+                self._publish_status() # Updated inline here   
                 if self.node_if is not None:
                     self.node_if.set_param(self.node_if_prefix + 'width_deg', width_deg)
         return self.width_deg
@@ -2835,7 +2848,7 @@ class BaseImageIF(DataProductIF):
         height_deg = round(height_deg, 2)
         if height_deg > 10 and self.height_deg != height_deg:
             self.height_deg = height_deg
-            self.publish_status() # Updated inline here   
+            self._publish_status() # Updated inline here   
             if self.node_if is not None:
                 self.node_if.set_param(self.node_if_prefix + 'height_deg', height_deg)
         return self.height_deg
@@ -2845,7 +2858,7 @@ class BaseImageIF(DataProductIF):
             height_deg = round(height_deg * self.height_org / self.height_proc , 2)
             if self.height_deg != height_deg:
                 self.height_deg = height_deg
-                self.publish_status() # Updated inline here   
+                self._publish_status() # Updated inline here   
                 if self.node_if is not None:
                     self.node_if.set_param(self.node_if_prefix + 'height_deg', height_deg)
         return self.height_deg
@@ -3082,7 +3095,7 @@ class BaseImageIF(DataProductIF):
                         self.stabilize_disabled = True
                         self.stabilize_enabled = True
                         self.stabilize_rotate_deg = source_status_dict.get('stabilize_rotate_deg', 0)
-                    else:
+                      else:
                         cv2_img = self._stabilizeAdjust(cv2_img, navpose_dict)          
                         self.stabilize_disabled = False
                         self.stabilize_enabled = self.stabilize_enabled and self.caps_dict['has_stabilize']
@@ -3486,7 +3499,7 @@ class BaseImageIF(DataProductIF):
         else:
             self.msg_if.pub_debug("Disabling Auto Adjust" )
         self.controls_dict['auto_adjust_enabled'] = enabled
-        self.publish_status()
+        self._publish_status()
         self.needs_update()
         if self.node_if is not None:
             self.node_if.set_param(self.node_if_prefix +  'auto_adjust_enabled', enabled)
@@ -3503,7 +3516,7 @@ class BaseImageIF(DataProductIF):
         if ratio > 1.0:
             ratio = 1.0
         self.controls_dict['auto_adjust_ratio'] = ratio
-        self.publish_status()
+        self._publish_status()
         self.needs_update()
         if self.node_if is not None:
             self.node_if.set_param(self.node_if_prefix +  'auto_adjust_ratio', ratio)
@@ -3519,7 +3532,7 @@ class BaseImageIF(DataProductIF):
         if ratio > 1.0:
             ratio = 1.0
         self.controls_dict['brightness_ratio'] = ratio
-        self.publish_status()
+        self._publish_status()
         self.needs_update()
         if self.node_if is not None:
             self.node_if.set_param(self.node_if_prefix +  'brightness_ratio', ratio)
@@ -3535,7 +3548,7 @@ class BaseImageIF(DataProductIF):
         if ratio > 1.0:
             ratio = 1.0
         self.controls_dict['contrast_ratio'] = ratio
-        self.publish_status()
+        self._publish_status()
         self.needs_update()
         if self.node_if is not None:
             self.node_if.set_param(self.node_if_prefix +  'contrast_ratio', ratio)
@@ -3552,7 +3565,7 @@ class BaseImageIF(DataProductIF):
         if ratio > 1.0:
             ratio = 1.0
         self.controls_dict['threshold_ratio'] = ratio
-        self.publish_status()
+        self._publish_status()
         self.needs_update()
         if self.node_if is not None:
             self.node_if.set_param(self.node_if_prefix +  'threshold_ratio', ratio)
@@ -3573,7 +3586,7 @@ class BaseImageIF(DataProductIF):
                     else:
                         self.msg_if.pub_debug("Disabling Filter: " + name )
                     self.filter_dict[name]['enabled'] = enabled
-                    self.publish_status()
+                    self._publish_status()
                     self.needs_update()
                     if self.node_if is not None:
                         self.node_if.set_param(self.node_if_prefix +  'filter_dict', self.filter_dict)
@@ -3594,7 +3607,7 @@ class BaseImageIF(DataProductIF):
             if name in self.filter_dict.keys():
                 self.msg_if.pub_debug("Setting Filter Ratio: " + name + " : " + str(ratio) )
                 self.filter_dict[name]['ratio'] = ratio
-                self.publish_status()
+                self._publish_status()
                 self.needs_update()
                 self.node_if.set_param(self.node_if_prefix +  'filter_dict', self.filter_dict)
 
@@ -3613,7 +3626,7 @@ class BaseImageIF(DataProductIF):
         if (ratio > 1.0):
             ratio = 1.0
         self.controls_dict['resolution_ratio'] = ratio
-        self.publish_status()
+        self._publish_status()
         self.needs_update()
         if self.node_if is not None:
             self.node_if.set_param(self.node_if_prefix +  'resolution_ratio', ratio)
@@ -3626,7 +3639,7 @@ class BaseImageIF(DataProductIF):
         """
         deg_int = int(round(deg,0))
         self.controls_dict['rotate_2d_deg'] = deg_int
-        self.publish_status()
+        self._publish_status()
         self.needs_update()
         if self.node_if is not None:
             self.node_if.set_param(self.node_if_prefix +  'rotate_2d_deg', deg_int)
@@ -3641,7 +3654,7 @@ class BaseImageIF(DataProductIF):
             enabled (bool): True to swap the output box aspect, False for the original box.
         """
         self.controls_dict['rotate_2d_swap_box'] = enabled
-        self.publish_status()
+        self._publish_status()
         self.needs_update()
         if self.node_if is not None:
             self.node_if.set_param(self.node_if_prefix +  'rotate_2d_swap_box', enabled)
@@ -3653,7 +3666,7 @@ class BaseImageIF(DataProductIF):
             enabled (bool): True to flip horizontally, False to disable.
         """
         self.controls_dict['flip_horz'] = enabled
-        self.publish_status()
+        self._publish_status()
         self.needs_update()
         if self.node_if is not None:
             self.node_if.set_param(self.node_if_prefix +  'flip_horz', enabled)
@@ -3665,7 +3678,7 @@ class BaseImageIF(DataProductIF):
             enabled (bool): True to flip vertically, False to disable.
         """
         self.controls_dict['flip_vert'] = enabled
-        self.publish_status()
+        self._publish_status()
         self.needs_update()
         if self.node_if is not None:
             self.node_if.set_param(self.node_if_prefix +  'flip_vert', enabled)
@@ -3687,13 +3700,13 @@ class BaseImageIF(DataProductIF):
         """
         if (start_ratio < 0 or stop_ratio > 1 or stop_ratio < start_ratio):
             self.msg_if.pub_error("Range values out of bounds" )
-            self.publish_status() # No change
+            self._publish_status() # No change
             return
 
         self.controls_dict['start_range_ratio'] = start_ratio
         self.controls_dict['stop_range_ratio'] = stop_ratio
 
-        self.publish_status()
+        self._publish_status()
         self.needs_update()
         if self.node_if is not None:
             self.node_if.set_param(self.node_if_prefix +  'start_range_ratio', start_ratio)
@@ -3752,7 +3765,7 @@ class BaseImageIF(DataProductIF):
         self.zoom_ratio = ratio
 
 
-        self.publish_status() 
+        self._publish_status() 
         self.needs_update()
 
 
@@ -3802,7 +3815,7 @@ class BaseImageIF(DataProductIF):
             self.y_ratio = yr_min + (yr_max - yr_min) / 2
             self.zoom_ratio = 1 - max(xr_len, yr_len)
 
-            self.publish_status()  
+            self._publish_status()  
             self.needs_update()    
 
 
@@ -3854,7 +3867,7 @@ class BaseImageIF(DataProductIF):
         self.y_ratio = yr_min + (yr_max - yr_min) / 2
         self.zoom_ratio = 1 - xr_len
 
-        self.publish_status() 
+        self._publish_status() 
         self.needs_update()
 
     def set_y_ratio(self, ratio):
@@ -3904,7 +3917,7 @@ class BaseImageIF(DataProductIF):
         self.y_ratio = yr_min + (yr_max - yr_min) / 2
         self.zoom_ratio = 1 - yr_len
 
-        self.publish_status() 
+        self._publish_status() 
         self.needs_update()
 
 
@@ -3954,9 +3967,9 @@ class BaseImageIF(DataProductIF):
             self.y_ratio = yr_min + (yr_max - yr_min) / 2
             self.zoom_ratio = 1 - r_len_max 
 
-            self.publish_status()  
+            self._publish_status()  
             self.needs_update()    
-            self.publish_status()  
+            self._publish_status()  
             self.needs_update()
 
 
@@ -3964,7 +3977,7 @@ class BaseImageIF(DataProductIF):
     def update_window_ratios(self):
         """Republish status and request a new frame after a window ratio change."""
         self.window_ratios = copy.deepcopy(self.controls_dict['window_ratios'])
-        self.publish_status()
+        self._publish_status()
         self.needs_update()
 
     def set_zoom_3d_ratio(self, ratio):
@@ -3974,7 +3987,7 @@ class BaseImageIF(DataProductIF):
             ratio (float): Rotation position in [0.0, 1.0].
         """
         self.controls_dict['zoom_3d_ratio'] = nepi_utils.check_ratio(ratio)
-        self.publish_status()
+        self._publish_status()
         self.needs_update()
         if self.node_if is not None:
             self.node_if.set_param(self.node_if_prefix +  'zoom_3d_ratio', self.controls_dict['zoom_3d_ratio'])
@@ -3986,7 +3999,7 @@ class BaseImageIF(DataProductIF):
             ratio (float): Rotation position in [0.0, 1.0].
         """
         self.controls_dict['rotate_3d_ratio'] = nepi_utils.check_ratio(ratio)
-        self.publish_status()
+        self._publish_status()
         self.needs_update()
         if self.node_if is not None:
             self.node_if.set_param(self.node_if_prefix +  'rotate_3d_ratio', self.controls_dict['rotate_3d_ratio'])
@@ -3998,7 +4011,7 @@ class BaseImageIF(DataProductIF):
             ratio (float): Tilt position in [0.0, 1.0].
         """
         self.controls_dict['tilt_3d_ratio'] = nepi_utils.check_ratio(ratio)
-        self.publish_status()
+        self._publish_status()
         self.needs_update()
         if self.node_if is not None:
             self.node_if.set_param(self.node_if_prefix +  'tilt_3d_ratio', self.controls_dict['tilt_3d_ratio'])
@@ -4027,13 +4040,13 @@ class BaseImageIF(DataProductIF):
 
     def set_stream_compression_enable(self,enabled):
         self.stream_compression_enabled = enabled
-        self.publish_status()
+        self._publish_status()
         if self.node_if is not None:
             self.node_if.set_param(self.node_if_prefix +  'stream_compression_enabled', self.stream_compression_enabled)
 
     def set_stream_compression_ratio(self,ratio):
         self.stream_compression_ratio = nepi_utils.check_ratio(ratio)
-        self.publish_status()
+        self._publish_status()
         if self.node_if is not None:
             self.node_if.set_param(self.node_if_prefix +  'stream_compression_ratio', self.stream_compression_ratio)
 
@@ -4050,7 +4063,7 @@ class BaseImageIF(DataProductIF):
         self.overlays_dict['overlay_text_enabled'] = enabled
         if enabled == False:
             self.click_text_enabled = False
-        self.publish_status()
+        self._publish_status()
         self.needs_update()
         if self.node_if is not None:
             self.node_if.set_param(self.node_if_prefix +  'overlays_dict', self.overlays_dict)
@@ -4066,7 +4079,7 @@ class BaseImageIF(DataProductIF):
         self.click_text_enabled = enabled
         self.click_crosshair_enabled = False
         self.click_target_enabled = False
-        self.publish_status()
+        self._publish_status()
 
     def set_overlay_text_size_ratio(self, ratio):
         """Set the relative size of text overlays on the image.
@@ -4076,7 +4089,7 @@ class BaseImageIF(DataProductIF):
         """
         ratio = nepi_utils.check_ratio(ratio)
         self.overlays_dict['overlay_text_size_ratio'] = ratio
-        self.publish_status()
+        self._publish_status()
         self.needs_update()
         if self.node_if is not None:
             self.node_if.set_param(self.node_if_prefix +  'overlays_dict', self.overlays_dict)
@@ -4089,7 +4102,7 @@ class BaseImageIF(DataProductIF):
         """
         ratio = nepi_utils.check_ratio(ratio)
         self.overlays_dict['overlay_text_vert_ratio'] = ratio
-        self.publish_status()
+        self._publish_status()
         self.needs_update()
         if self.node_if is not None:
             self.node_if.set_param(self.node_if_prefix +  'overlays_dict', self.overlays_dict)
@@ -4102,7 +4115,7 @@ class BaseImageIF(DataProductIF):
         """
         ratio = nepi_utils.check_ratio(ratio)
         self.overlays_dict['overlay_text_horz_ratio'] = ratio
-        self.publish_status()
+        self._publish_status()
         self.needs_update()
         if self.node_if is not None:
             self.node_if.set_param(self.node_if_prefix +  'overlays_dict', self.overlays_dict)
@@ -4115,14 +4128,14 @@ class BaseImageIF(DataProductIF):
         """
         ratio = nepi_utils.check_ratio(ratio)
         self.overlays_dict['overlay_text_transparency_ratio'] = ratio
-        self.publish_status()
+        self._publish_status()
         self.needs_update()
         if self.node_if is not None:
             self.node_if.set_param(self.node_if_prefix +  'overlays_dict', self.overlays_dict)
 
     def set_overlay_text_color_rgb(self, r = 0, g = 255, b = 0):
         self.overlays_dict['overlay_text_color_rgb'] = (r,g,b)
-        self.publish_status()
+        self._publish_status()
         self.needs_update()
         if self.node_if is not None:
             self.node_if.set_param(self.node_if_prefix +  'overlays_dict', self.overlays_dict)
@@ -4134,7 +4147,7 @@ class BaseImageIF(DataProductIF):
             enabled (bool): True to show the image source name, False to hide it.
         """
         self.overlays_dict['overlay_text_img_name'] = enabled
-        self.publish_status()
+        self._publish_status()
         self.needs_update()
         if self.node_if is not None:
             self.node_if.set_param(self.node_if_prefix +  'overlays_dict', self.overlays_dict)
@@ -4146,7 +4159,7 @@ class BaseImageIF(DataProductIF):
             enabled (bool): True to show the timestamp, False to hide it.
         """
         self.overlays_dict['overlay_text_date_time'] = enabled
-        self.publish_status()
+        self._publish_status()
         self.needs_update()
         if self.node_if is not None:
             self.node_if.set_param(self.node_if_prefix +  'overlays_dict', self.overlays_dict)
@@ -4158,7 +4171,7 @@ class BaseImageIF(DataProductIF):
             enabled (bool): True to show navigation data, False to hide it.
         """
         self.overlays_dict['overlay_text_nav'] = enabled
-        self.publish_status()
+        self._publish_status()
         self.needs_update()
         if self.node_if is not None:
             self.node_if.set_param(self.node_if_prefix +  'overlays_dict', self.overlays_dict)
@@ -4170,7 +4183,7 @@ class BaseImageIF(DataProductIF):
             enabled (bool): True to show pose data, False to hide it.
         """
         self.overlays_dict['overlay_text_pose'] = enabled
-        self.publish_status()
+        self._publish_status()
         self.needs_update()
         if self.node_if is not None:
             self.node_if.set_param(self.node_if_prefix +  'overlays_dict', self.overlays_dict)
@@ -4182,7 +4195,7 @@ class BaseImageIF(DataProductIF):
             overlay_text_list (list): List of text strings to display as overlays.
         """
         self.overlays_dict['add_overlay_text_list'] = overlay_text_list
-        self.publish_status()
+        self._publish_status()
         self.needs_update()
         if self.node_if is not None:
             self.node_if.set_param(self.node_if_prefix +  'overlays_dict', self.overlays_dict)
@@ -4196,7 +4209,7 @@ class BaseImageIF(DataProductIF):
         overlay_text_list = self.overlays_dict['add_overlay_text_list']
         overlay_text_list.append(overlay_text)
         self.overlays_dict['add_overlay_text_list'] = overlay_text_list
-        self.publish_status()
+        self._publish_status()
         self.needs_update()
         if self.node_if is not None:
             self.node_if.set_param(self.node_if_prefix +  'overlays_dict', self.overlays_dict)
@@ -4204,7 +4217,7 @@ class BaseImageIF(DataProductIF):
     def clear_overlay_text_list(self):
         """Clear all entries from the additional text overlay list."""
         self.overlays_dict['add_overlay_text_list'] = []
-        self.publish_status()
+        self._publish_status()
         self.needs_update()
         if self.node_if is not None:
             self.node_if.set_param(self.node_if_prefix +  'overlays_dict', self.overlays_dict)
@@ -4222,7 +4235,7 @@ class BaseImageIF(DataProductIF):
         if enabled == False:
             self.click_crosshair_enabled = False
         if was_enabled != enabled:
-            self.publish_status()
+            self._publish_status()
             self.needs_update()
             if self.node_if is not None:
                 self.node_if.set_param(self.node_if_prefix +  'overlays_dict', self.overlays_dict)
@@ -4237,7 +4250,7 @@ class BaseImageIF(DataProductIF):
         self.click_text_enabled = False
         self.click_crosshair_enabled = enabled
         self.click_target_enabled = False
-        self.publish_status()
+        self._publish_status()
 
     def set_crosshairs_size_ratio(self, ratio):
         """Set the relative size of text overlays on the image.
@@ -4249,7 +4262,7 @@ class BaseImageIF(DataProductIF):
         ratio = nepi_utils.check_ratio(ratio)
         self.overlays_dict['crosshairs_size_ratio'] = ratio
         if cur_ratio != ratio:
-            self.publish_status()
+            self._publish_status()
             self.needs_update()
             if self.node_if is not None:
                 self.node_if.set_param(self.node_if_prefix +  'overlays_dict', self.overlays_dict)
@@ -4264,7 +4277,7 @@ class BaseImageIF(DataProductIF):
         ratio = nepi_utils.check_ratio(ratio)
         self.overlays_dict['crosshairs_thickness_ratio'] = ratio
         if cur_ratio != ratio:
-            self.publish_status()
+            self._publish_status()
             self.needs_update()
             if self.node_if is not None:
                 self.node_if.set_param(self.node_if_prefix +  'overlays_dict', self.overlays_dict)
@@ -4279,7 +4292,7 @@ class BaseImageIF(DataProductIF):
         ratio = nepi_utils.check_ratio(ratio)
         self.overlays_dict['crosshairs_text_ratio'] = ratio
         if cur_ratio != ratio:
-            self.publish_status()
+            self._publish_status()
             self.needs_update()
             if self.node_if is not None:
                 self.node_if.set_param(self.node_if_prefix +  'overlays_dict', self.overlays_dict)
@@ -4293,7 +4306,7 @@ class BaseImageIF(DataProductIF):
         cur_ratio = copy.deepcopy(self.overlays_dict['targets_thickness_ratio'])
         ratio = nepi_utils.check_ratio(ratio)
         self.overlays_dict['crosshairs_transparency_ratio'] = ratio
-        self.publish_status()
+        self._publish_status()
         self.needs_update()
         if self.node_if is not None:
             self.node_if.set_param(self.node_if_prefix +  'overlays_dict', self.overlays_dict)
@@ -4301,7 +4314,7 @@ class BaseImageIF(DataProductIF):
 
     def set_crosshairs_color_rgb(self, r = 0, g = 255, b = 0):
         self.overlays_dict['crosshairs_color_rgb'] = (r,g,b)
-        self.publish_status()
+        self._publish_status()
         self.needs_update()
         if self.node_if is not None:
             self.node_if.set_param(self.node_if_prefix +  'overlays_dict', self.overlays_dict)
@@ -4316,7 +4329,7 @@ class BaseImageIF(DataProductIF):
             enabled (bool): True to show crosshairs name data, False to hide it.
         """
         self.overlays_dict['overlay_crosshair_names'] = enabled
-        self.publish_status()
+        self._publish_status()
         self.needs_update()
         if self.node_if is not None:
             self.node_if.set_param(self.node_if_prefix +  'overlays_dict', self.overlays_dict)
@@ -4328,7 +4341,7 @@ class BaseImageIF(DataProductIF):
             enabled (bool): True to show crosshairs pixel data, False to hide it.
         """
         self.overlays_dict['overlay_crosshair_pixels'] = enabled
-        self.publish_status()
+        self._publish_status()
         self.needs_update()
         if self.node_if is not None:
             self.node_if.set_param(self.node_if_prefix +  'overlays_dict', self.overlays_dict)
@@ -4340,7 +4353,7 @@ class BaseImageIF(DataProductIF):
             enabled (bool): True to show crosshairs degrees data, False to hide it.
         """
         self.overlays_dict['overlay_crosshair_degrees'] = enabled
-        self.publish_status()
+        self._publish_status()
         self.needs_update()
         if self.node_if is not None:
             self.node_if.set_param(self.node_if_prefix +  'overlays_dict', self.overlays_dict)
@@ -4352,7 +4365,7 @@ class BaseImageIF(DataProductIF):
             enabled (bool): True to show crosshairs messages, False to hide it.
         """
         self.overlays_dict['overlay_crosshair_text'] = enabled
-        self.publish_status()
+        self._publish_status()
         self.needs_update()
         if self.node_if is not None:
             self.node_if.set_param(self.node_if_prefix +  'overlays_dict', self.overlays_dict)
@@ -4399,7 +4412,7 @@ class BaseImageIF(DataProductIF):
                 needs_update = False
         if needs_update == True:
             self.overlays_dict['crosshairs_dict'][ch_name] = crosshair_dict
-            self.publish_status()
+            self._publish_status()
             self.needs_update()
             if self.node_if is not None:
                 self.node_if.set_param(self.node_if_prefix +  'overlays_dict', self.overlays_dict)
@@ -4408,7 +4421,7 @@ class BaseImageIF(DataProductIF):
         """Remove entry from crosshairs overlay dict."""
         try:
             del self.overlays_dict['crosshairs_dict'][name]
-            self.publish_status()
+            self._publish_status()
             self.needs_update()
             if self.node_if is not None:
                 self.node_if.set_param(self.node_if_prefix +  'overlays_dict', self.overlays_dict)
@@ -4421,7 +4434,7 @@ class BaseImageIF(DataProductIF):
         """Clear all entries from crosshairs overlay dict."""
         if len(list(self.overlays_dict['crosshairs_dict'].keys())) > 0:
             self.overlays_dict['crosshairs_dict'] = dict()
-            self.publish_status()
+            self._publish_status()
             self.needs_update()
             if self.node_if is not None:
                 self.node_if.set_param(self.node_if_prefix +  'overlays_dict', self.overlays_dict)
@@ -4439,7 +4452,7 @@ class BaseImageIF(DataProductIF):
         if enabled == False:
             self.click_target_enabled = False
         if was_enabled != enabled:
-            self.publish_status()
+            self._publish_status()
             self.needs_update()
             if self.node_if is not None:
                 self.node_if.set_param(self.node_if_prefix +  'overlays_dict', self.overlays_dict)
@@ -4453,7 +4466,7 @@ class BaseImageIF(DataProductIF):
         self.click_text_enabled = False
         self.click_crosshair_enabled = False
         self.click_target_enabled = enabled
-        self.publish_status()
+        self._publish_status()
 
     def set_targets_size_ratio(self, ratio):
         """Set the relative size of text overlays on the image.
@@ -4465,7 +4478,7 @@ class BaseImageIF(DataProductIF):
         ratio = nepi_utils.check_ratio(ratio)
         self.overlays_dict['targets_size_ratio'] = ratio
         if cur_ratio != ratio:
-            self.publish_status()
+            self._publish_status()
             self.needs_update()
             if self.node_if is not None:
                 self.node_if.set_param(self.node_if_prefix +  'overlays_dict', self.overlays_dict)
@@ -4480,7 +4493,7 @@ class BaseImageIF(DataProductIF):
         ratio = nepi_utils.check_ratio(ratio)
         self.overlays_dict['targets_thickness_ratio'] = ratio
         if cur_ratio != ratio:
-            self.publish_status()
+            self._publish_status()
             self.needs_update()
             if self.node_if is not None:
                 self.node_if.set_param(self.node_if_prefix +  'overlays_dict', self.overlays_dict)
@@ -4495,7 +4508,7 @@ class BaseImageIF(DataProductIF):
         ratio = nepi_utils.check_ratio(ratio)
         self.overlays_dict['targets_text_ratio'] = ratio
         if cur_ratio != ratio:
-            self.publish_status()
+            self._publish_status()
             self.needs_update()
             if self.node_if is not None:
                 self.node_if.set_param(self.node_if_prefix +  'overlays_dict', self.overlays_dict)
@@ -4508,7 +4521,7 @@ class BaseImageIF(DataProductIF):
         """
         ratio = nepi_utils.check_ratio(ratio)
         self.overlays_dict['targets_transparency_ratio'] = ratio
-        self.publish_status()
+        self._publish_status()
         self.needs_update()
         if self.node_if is not None:
             self.node_if.set_param(self.node_if_prefix +  'overlays_dict', self.overlays_dict)
@@ -4516,7 +4529,7 @@ class BaseImageIF(DataProductIF):
 
     def set_targets_color_rgb(self, r = 0, g = 255, b = 0):
         self.overlays_dict['targets_color_rgb'] = (r,g,b)
-        self.publish_status()
+        self._publish_status()
         self.needs_update()
         if self.node_if is not None:
             self.node_if.set_param(self.node_if_prefix +  'overlays_dict', self.overlays_dict)
@@ -4531,7 +4544,7 @@ class BaseImageIF(DataProductIF):
             enabled (bool): True to show targets name data, False to hide it.
         """
         self.overlays_dict['overlay_target_names'] = enabled
-        self.publish_status()
+        self._publish_status()
         self.needs_update()
         if self.node_if is not None:
             self.node_if.set_param(self.node_if_prefix +  'overlays_dict', self.overlays_dict)
@@ -4543,7 +4556,7 @@ class BaseImageIF(DataProductIF):
             enabled (bool): True to show targets pixel data, False to hide it.
         """
         self.overlays_dict['overlay_target_pixels'] = enabled
-        self.publish_status()
+        self._publish_status()
         self.needs_update()
         if self.node_if is not None:
             self.node_if.set_param(self.node_if_prefix +  'overlays_dict', self.overlays_dict)
@@ -4555,7 +4568,7 @@ class BaseImageIF(DataProductIF):
             enabled (bool): True to show targets degrees data, False to hide it.
         """
         self.overlays_dict['overlay_target_degrees'] = enabled
-        self.publish_status()
+        self._publish_status()
         self.needs_update()
         if self.node_if is not None:
             self.node_if.set_param(self.node_if_prefix +  'overlays_dict', self.overlays_dict)
@@ -4567,7 +4580,7 @@ class BaseImageIF(DataProductIF):
             enabled (bool): True to show targets messages, False to hide it.
         """
         self.overlays_dict['overlay_target_text'] = enabled
-        self.publish_status()
+        self._publish_status()
         self.needs_update()
         if self.node_if is not None:
             self.node_if.set_param(self.node_if_prefix +  'overlays_dict', self.overlays_dict)
@@ -4612,7 +4625,7 @@ class BaseImageIF(DataProductIF):
                 needs_update = False
         if needs_update == True:
             self.overlays_dict['targets_dict'][ch_name] = target_dict
-            self.publish_status()
+            self._publish_status()
             self.needs_update()
             if self.node_if is not None:
                 self.node_if.set_param(self.node_if_prefix +  'overlays_dict', self.overlays_dict)
@@ -4621,7 +4634,7 @@ class BaseImageIF(DataProductIF):
         """Remove entry from targets overlay dict."""
         try:
             del self.overlays_dict['targets_dict'][name]
-            self.publish_status()
+            self._publish_status()
             self.needs_update()
             if self.node_if is not None:
                 self.node_if.set_param(self.node_if_prefix +  'overlays_dict', self.overlays_dict)
@@ -4634,7 +4647,7 @@ class BaseImageIF(DataProductIF):
         """Clear all entries from targets overlay dict."""
         if len(list(self.overlays_dict['targets_dict'].keys())) > 0:
             self.overlays_dict['targets_dict'] = dict()
-            self.publish_status()
+            self._publish_status()
             self.needs_update()
             if self.node_if is not None:
                 self.node_if.set_param(self.node_if_prefix +  'overlays_dict', self.overlays_dict)
@@ -4731,7 +4744,7 @@ class BaseImageIF(DataProductIF):
             if filter_dict is not None:
                 self.filter_dict = filter_dict
 
-        self.publish_status()  
+        self._publish_status()  
         self.needs_update()
 
 
@@ -4742,7 +4755,7 @@ class BaseImageIF(DataProductIF):
             self.overlays_dict = self.node_if.get_param(self.node_if_prefix +  'overlays_dict')
        
         
-        self.publish_status()  
+        self._publish_status()  
         self.needs_update()
 
 
@@ -4768,7 +4781,7 @@ class BaseImageIF(DataProductIF):
             if filter_dict is not None:
                 self.filter_dict = filter_dict
 
-        self.publish_status()  
+        self._publish_status()  
         self.needs_update()
 
     def reset_renders(self):
@@ -4809,7 +4822,7 @@ class BaseImageIF(DataProductIF):
         self.live_adjust_dict['live_adjust_y_deg'] = 0
 
 
-        self.publish_status()  
+        self._publish_status()  
         self.needs_update()
 
 
@@ -4854,7 +4867,15 @@ class BaseImageIF(DataProductIF):
         nepi_sdk.start_timer_process(1.0, self._updaterCb, oneshot = True)
         
 
+    def _publish_status(self):
+            if self.node_if is not None:
+                status_msg = self.update_status_msg(self,status_msg)
+                self.node_if.publish_pub(self.node_if_prefix + 'throttled_status_pub', status_msg)
 
+    def _throttledStatusCb(self, timer):
+        self._publish_status()
+       
+        
 
 
     def _updateRangesM(self, min_m, max_m):
@@ -4996,23 +5017,24 @@ class BaseImageIF(DataProductIF):
             self.stabilize_rotate_degs = []
         else:
 
-            navpose = nepi_nav.get_navpose_from_dict(navpose_dict)
-            stab_adjust_rotate_deg = navpose['roll_deg']
+            # navpose = nepi_nav.get_navpose_from_dict(navpose_dict)
+            # stab_adjust_rotate_deg = navpose['roll_deg']
 
-            # if navpose_dict.get('has_pan_tilt', False) == True:
-            #     roll_deg = navpose_dict.get('roll_deg',0)
-            #     pitch_deg = navpose_dict.get('pitch_deg',0)
-            #     yaw_deg = navpose_dict.get('pan_tilt_yaw_deg',0) - navpose_dict.get('yaw_deg',0)                
-            #     [ar,ap,ayw]  = nepi_utils.rotate_angles([roll_deg, -1 * pitch_deg, 0 ],-1 * yaw_deg,'z')
-            #     stab_adjust_rotate_deg = ar
-            #     #self.msg_if.pub_warn("Stabilize Calc degrees: " + str([roll_deg, pitch_deg, yaw_deg, stab_adjust_rotate_deg ]) , throttle_s = 5)
-            # else:
-            #     stab_adjust_rotate_deg = navpose_dict.get('roll_deg',0)
+            if navpose_dict.get('has_pan_tilt', False) == True:
+                roll_deg = navpose_dict.get('roll_deg',0)
+                pitch_deg = navpose_dict.get('pitch_deg',0)
+                yaw_deg = navpose_dict.get('pan_tilt_yaw_deg',0) - navpose_dict.get('yaw_deg',0)                
+                [ar,ap,ayw]  = nepi_utils.rotate_angles([roll_deg, pitch_deg, 0 ],yaw_deg,'z')
+                stab_adjust_rotate_deg = ar
+                #self.msg_if.pub_warn("Stabilize Calc degrees: " + str([roll_deg, pitch_deg, yaw_deg, stab_adjust_rotate_deg ]) , throttle_s = 5)
+            else:
+                stab_adjust_rotate_deg = navpose_dict.get('roll_deg',0)
 
 
-            if stab_adjust_rotate_deg == -999:
-                stab_adjust_rotate_deg = 0
-            self.stabilize_rotate_degs.append(round(stab_adjust_rotate_deg))
+            if stab_adjust_rotate_deg != -999:
+                self.stabilize_rotate_degs.append(round(stab_adjust_rotate_deg))
+                if len(self.stabilize_rotate_degs) > 0:
+                    self.stabilize_rotate_degs.pop(0)
             if len(self.stabilize_rotate_degs) > self.stabilize_rotate_avg:
                 self.stabilize_rotate_degs.pop(0)
             #self.msg_if.pub_warn("Stabilize Adjusts: " + str(self.stabilize_rotate_degs) , throttle_s = 0.5)
@@ -5024,7 +5046,7 @@ class BaseImageIF(DataProductIF):
                 # cv2_img = nepi_img.filter_image_reduce_blur(cv2_img,sensitivity = 0.5)
                 # cv2_img = nepi_img.filter_image_denoise2(cv2_img,sensitivity = 0.5)
                 cv2_img = nepi_img.rotate_degrees(cv2_img,stab_adjust_rotate_deg) 
-        
+    
         return cv2_img
 
 
@@ -5346,7 +5368,7 @@ class BaseImageIF(DataProductIF):
             self.set_image_callback('window_callback', None)
             self.set_image_callback('scroll_callback', None)
             self.set_image_callback('click_pixel_callback', None)
-        self.publish_status()
+        self._publish_status()
 
 
 
@@ -5358,7 +5380,7 @@ class BaseImageIF(DataProductIF):
         if new_val < 30:
             new_val = 30
         self.controls_dict['cam_fov'] = new_val
-        self.publish_status()
+        self._publish_status()
         self.node_if.set_param(self.node_if_prefix +  'cam_fov',new_val)
 
     def setCamViewCb(self,msg):
@@ -5368,7 +5390,7 @@ class BaseImageIF(DataProductIF):
         new_array.append(msg.y)
         new_array.append(msg.z)
         self.controls_dict['cam_view'] = new_array
-        self.publish_status()
+        self._publish_status()
         self.node_if.set_param(self.node_if_prefix +  'cam_view',new_array)
 
     def setCamPositionCb(self,msg):
@@ -5378,7 +5400,7 @@ class BaseImageIF(DataProductIF):
         new_array.append(msg.y)
         new_array.append(msg.z)
         self.controls_dict['cam_pos'] = new_array
-        self.publish_status()
+        self._publish_status()
         self.node_if.set_param(self.node_if_prefix +  'cam_pos',new_array)
 
 
@@ -5389,7 +5411,7 @@ class BaseImageIF(DataProductIF):
         new_array.append(msg.y)
         new_array.append(msg.z)
         self.controls_dict['cam_rot'] = new_array
-        self.publish_status()
+        self._publish_status()
         self.node_if.set_param(self.node_if_prefix +  'cam_rot',new_array)
 
     def setRangeRatiosCb(self,msg):
@@ -5405,7 +5427,7 @@ class BaseImageIF(DataProductIF):
             self.controls_dict['stop_range_ratio'] = max_ratio
             self.node_if.set_param(self.node_if_prefix +  'start_range_ratio', min_ratio)
             self.node_if.set_param(self.node_if_prefix +  'stop_range_ratio', max_ratio)
-            self.publish_status()
+            self._publish_status()
             self.needs_update()
 
     def setWhiteBgCb(self,msg):
@@ -5414,7 +5436,7 @@ class BaseImageIF(DataProductIF):
         # would leave this toggle inert until the next node restart.
         self.controls_dict['use_wbg'] = enable
         self.node_if.set_param(self.node_if_prefix +  'use_wbg', enable)
-        self.publish_status()
+        self._publish_status()
         self.needs_update()
 
     def resetRender3dControlsCb(self, msg):

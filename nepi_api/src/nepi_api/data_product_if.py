@@ -85,6 +85,8 @@ class DataProductIF(NodeIF):
     last_pub_time = None
     publishing = False
 
+    throttled_status_rate = 5
+
     def __init__(self,
                 name = 'data_product',
                 namespace = None,

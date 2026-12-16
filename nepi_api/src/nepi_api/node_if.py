@@ -444,6 +444,7 @@ class NodeIF:
     status_msg = None
     status_class = None
     status_type = None
+    status_pub_rate = 1
 
     data_msg = None
     data_class = None
@@ -950,7 +951,8 @@ class NodeIF:
         self.if_started = True
         self._initCb(do_updates = True)
         nepi_sdk.start_timer_process(1.0, self._nodeIFUpdater, oneshot = True)
-        nepi_sdk.start_timer_process(1.0, self._nodeIFPublishStatus)
+
+        nepi_sdk.start_timer_process(1.0, self._nodeIFPublishStatus, oneshot = True)
 
 
 
@@ -1904,6 +1906,11 @@ class NodeIF:
         except Exception as e:
             self.msg_if.pub_warn("Failed to publish status: " + type(e).__name__ + ": " + str(e), throttle_s = 10)
     
+        status_pub_rate = self.status_pub_rate
+        if status_pub_rate < 1:
+            self.status_pub_rate = 1
+        status_delay = float(1) / self.status_pub_rate 
+        nepi_sdk.start_timer_process(1.0, self._nodeIFPublishStatus, oneshot = True)
 
 
 

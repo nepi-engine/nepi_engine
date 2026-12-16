@@ -257,7 +257,8 @@ class NavPoseMgr(object):
 
 
     navposes_pub_times_dict = dict()
-    navposes_solution_dict = dict()
+    navposes_pub_msg_dict = dict()
+    navposes_pub_fixed_msg_dict = dict()
     navpose_pubs_published = False
 
     # publish_status runs on the status timer, the updater, the connection and
@@ -633,7 +634,10 @@ class NavPoseMgr(object):
         nepi_sdk.start_timer_process(5.0, self._updateAvailTopicsCb, oneshot = True)
         nepi_sdk.start_timer_process(1.0, self._updateConnectionsCb, oneshot = True)
         nepi_sdk.start_timer_process(1.0, self._getPublishSaveDataCb, oneshot = True)
-        nepi_sdk.start_timer_process(1.0, self._publishStatusCb)
+
+        status_pub_rate = 3
+        status_delay = float(1) / status_pub_rate 
+        nepi_sdk.start_timer_process(status_delay, self._publishStatusCb)
 
         ##############################
         ## Initiation Complete
@@ -1010,10 +1014,10 @@ class NavPoseMgr(object):
                 solution_msg.frame_namespace = namespace     
                 solution_msg.navpose_topic = os.path.join(namespace,'navpose')
                 solution_msg.navpose_fixed_topic = os.path.join(namespace,'navpose_fixed')
-                navpose_component_topics = []
-                for navpose_name in self.NAVPOSE_COMPONENT_NAMES:
-                    navpose_component_topics.append( os.path.join(namespace,navpose_name))
-                solution_msg.navpose_component_topics = navpose_component_topics
+                # navpose_component_topics = []
+                # for navpose_name in self.NAVPOSE_COMPONENT_NAMES:
+                #     navpose_component_topics.append( os.path.join(namespace,navpose_name))
+                # solution_msg.navpose_component_topics = navpose_component_topics
 
 
                 states_true = 0
@@ -1372,12 +1376,13 @@ class NavPoseMgr(object):
             #######################
             # Initialize NavPose Solution Dict
             self.navposes_pub_times_dict[frame_name] = copy.deepcopy(self.BLANK_TIMES)
+            self.navposes_pub_msg_dict[frame_name] = NavPose()
+            self.navposes_pub_fixed_msg_dict[frame_name] = NavPose()
             self.resetFrameNavpose(frame_name)
         
             ###################
             # Register frame topics if set
             for comp_name in self.BLANK_CONNECT_DICT.keys():
-                try:
                     info_dict_entry['connect_dict'][comp_name]['connected'] = False
                     info_dict_entry['connect_dict'][comp_name]['avg_rate'] = 0
                     for type_name in ('init_topic', 'update_topic', 'offset_topic'):
@@ -2547,13 +2552,12 @@ class NavPoseMgr(object):
                             if self.navpose_pubs_published == False:
                                 #self.msg_if.pub_warn("Publishing Navpose Solution Msg: " + str(navpose_solution_msg), throttle_s = 5)
                                 self.navpose_pubs_published = True
-                            self.navposes_pubs_dict[frame_name].publish_pub('navpose',navpose_solution_msg)
-                            self.navposes_pubs_dict[frame_name].publish_pub('navpose_fixed',nepi_nav.convert_navpose_dict2msg(navpose_fixed_dict, timestamp,  frame_name, frame_name))
-                            self.navposes_pubs_dict[frame_name].publish_pub('navpose_init',nepi_nav.convert_navpose_dict2msg(navpose_init_dict, timestamp,  frame_name, frame_name))
-                            self.navposes_pubs_dict[frame_name].publish_pub('navpose_update',nepi_nav.convert_navpose_dict2msg(navpose_update_dict, timestamp,  frame_name, frame_name))
-                            self.navposes_pubs_dict[frame_name].publish_pub('navpose_offset',nepi_nav.convert_navpose_dict2msg(navpose_offset_dict, timestamp,  frame_name, frame_name))
-                            self.navposes_pubs_dict[frame_name].publish_pub('navpose_reset',nepi_nav.convert_navpose_dict2msg(navpose_reset_dict, timestamp,  frame_name, frame_name))
 
+                            self.navposes_pubs_dict[frame_name].publish_pub('navpose',navpose_solution_msg)
+                            self.navposes_pub_msg_dict[frame_name] = copy.deepcopy(navpose_solution_ms)
+                            self.navposes_pub_fixed_msg_dict[frame_name] = copy.deepcopy(nepi_nav.convert_navpose_dict2msg(navpose_fixed_dict, 
+                                                                                                        timestamp,  frame_name, frame_name))
+ 
                                 
 
                         except Exception as e:
@@ -2637,14 +2641,32 @@ class NavPoseMgr(object):
             navpose_status_msg.frame_nav = self.frame_nav
             navpose_status_msg.frame_altitude = self.frame_alt
             navpose_status_msg.frame_depth = self.frame_depth
+            if frame_name in self.navposes_pub_msg_dict.keys()
+                navpose_solution_ms = self.navposes_pub_msg_dict[frame_name]
+                navpose_status_msg.navpose_msg = navpose_solution_ms
             with self.navposes_settings_dict_lock:
                 navposes_settings_dict = copy.deepcopy(self.navposes_settings_dict)
             for frame_name in navposes_settings_dict.keys():
+                if frame_name in self.navposes_pub_fixed_msg_dict.keys() and frame_name in navposes_pubs_dict.keys():
+                    try:
+                        navpose_fixed_msg = self.navposes_pub_fixed_msg_dict[frame_name]
+                        self.navposes_pubs_dict[frame_name].publish_pub('navpose_fixed',navpose_fixed_msg)
+                    except:
+                        pass
+                # self.navposes_pubs_dict[frame_name].publish_pub('navpose_init',nepi_nav.convert_navpose_dict2msg(navpose_init_dict, timestamp,  frame_name, frame_name))
+                # self.navposes_pubs_dict[frame_name].publish_pub('navpose_update',nepi_nav.convert_navpose_dict2msg(navpose_update_dict, timestamp,  frame_name, frame_name))
+                # self.navposes_pubs_dict[frame_name].publish_pub('navpose_offset',nepi_nav.convert_navpose_dict2msg(navpose_offset_dict, timestamp,  frame_name, frame_name))
+                # self.navposes_pubs_dict[frame_name].publish_pub('navpose_reset',nepi_nav.convert_navpose_dict2msg(navpose_reset_dict, timestamp,  frame_name, frame_name))
+          
+               
+                                
+
                 if frame_name in self.navposes_pubs_dict.keys():
                     navpose_status_msg.frame_name = frame_name
                     navpose_status_msg.data_ref_description = frame_name
                     navpose_status_msg.navpose_topic = self.base_namespace + '/navposes/' + frame_name + '/navpose'
                     try:
+
 
                         times = self.navposes_pub_times_dict[frame_name]['times']
                         last_time = self.navposes_pub_times_dict[frame_name]['last_time']           
