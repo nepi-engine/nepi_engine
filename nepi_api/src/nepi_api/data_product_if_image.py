@@ -2132,9 +2132,9 @@ class BaseImageIF(DataProductIF):
         self.msg_if.pub_debug("Staring updater process" )
         nepi_sdk.start_timer_process(1.0, self._updaterCb, oneshot = True)
         throttled_status_pub_rate = self.THROTTLED_STATUS_RATE
-        if self.throttled_status_pub_rate < 1:
-            self.throttled_status_pub_rate = 1
-        throttled_status_pub_delay = float(1) / self.throttled_status_pub_rate 
+        if throttled_status_pub_rate < 1:
+            throttled_status_pub_rate = 1
+        throttled_status_pub_delay = float(1) / throttled_status_pub_rate 
         nepi_sdk.start_timer_process(throttled_status_pub_delay, self._throttledStatusCb)
 
 

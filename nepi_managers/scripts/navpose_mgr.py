@@ -2553,7 +2553,7 @@ class NavPoseMgr(object):
                                 self.navpose_pubs_published = True
 
                             self.navposes_pubs_dict[frame_name].publish_pub('navpose',navpose_solution_msg)
-                            self.navposes_pub_msg_dict[frame_name] = copy.deepcopy(navpose_solution_ms)
+                            self.navposes_pub_msg_dict[frame_name] = copy.deepcopy(navpose_solution_msg)
                             self.navposes_pub_fixed_msg_dict[frame_name] = copy.deepcopy(nepi_nav.convert_navpose_dict2msg(navpose_fixed_dict, 
                                                                                                         timestamp,  frame_name, frame_name))
  
@@ -2641,8 +2641,8 @@ class NavPoseMgr(object):
             navpose_status_msg.frame_altitude = self.frame_alt
             navpose_status_msg.frame_depth = self.frame_depth
             if frame_name in self.navposes_pub_msg_dict.keys():
-                navpose_solution_ms = self.navposes_pub_msg_dict[frame_name]
-                navpose_status_msg.navpose_msg = navpose_solution_ms
+                navpose_solution_msg = self.navposes_pub_msg_dict[frame_name]
+                navpose_status_msg.navpose_msg = navpose_solution_msg
             with self.navposes_settings_dict_lock:
                 navposes_settings_dict = copy.deepcopy(self.navposes_settings_dict)
             for frame_name in navposes_settings_dict.keys():
