@@ -440,13 +440,26 @@ class NavPoseIF(NodeIF):
 
         self.status_pub_rate = 5
 
+        navpose_dict = copy.deepcopy(self.navpose_dict)
+        status_msg.frame_nav = navpose_dict['frame_nav']
+        status_msg.frame_altitude = navpose_dict['frame_altitude']
+        status_msg.frame_depth = navpose_dict['frame_depth']
+
+        status_msg.frame_name = self.frame_name #np_dict['navpose_frame']
+        status_msg.frame_nav = navpose_dict['frame_nav']
+        status_msg.frame_altitude = navpose_dict['frame_altitude']
+        status_msg.frame_depth = navpose_dict['frame_depth']
+
         avg_rate = 0
         if len(self.time_list) > 0:
             avg_time = sum(self.time_list) / len(self.time_list)
             if avg_time > .01:
                 avg_rate = float(1) / avg_time
         status_msg.avg_pub_rate = avg_rate
+        status_msg.navpose_msg = navpose_msg
+        #self.msg_if.pub_warn("Updated Status Msg: ", data = self.status_msg , throttle_s = 10.0)
 
+        self.status_msg = copy.deepcopy(status_msg)
         return status_msg
 
 
@@ -660,17 +673,11 @@ class NavPoseIF(NodeIF):
 
             ###################################
             # Update Class Data and Status Msg     
-            ###################################          
+            ###################################      
+ 
             self.navpose_dict  = copy.deepcopy(np_dict)
 
-            self.status_msg.frame_nav = np_dict['frame_nav']
-            self.status_msg.frame_altitude = np_dict['frame_altitude']
-            self.status_msg.frame_depth = np_dict['frame_depth']
 
-            self.status_msg.frame_name = self.frame_name #np_dict['navpose_frame']
-            self.status_msg.frame_nav = np_dict['frame_nav']
-            self.status_msg.frame_altitude = np_dict['frame_altitude']
-            self.status_msg.frame_depth = np_dict['frame_depth']
 
 
             ###################################
@@ -770,10 +777,7 @@ class NavPoseIF(NodeIF):
                 if navpose_msg is not None:
                     try:
 
-                        self.status_msg.navpose_msg = navpose_msg
-                        #self.msg_if.pub_warn("Updated Status Msg: ", data = self.status_msg , throttle_s = 10.0)
-
-                        self.navpose_msg = navpose_msg
+                        self.navpose_msg = copy.deepcopy(navpose_msg)
                         self.publish_msg('navpose_pub', navpose_msg)
                     except Exception as e:
                         self.msg_if.pub_warn("Failed to publish navpose data msg: " + str(e) , throttle_s = 5.0)
