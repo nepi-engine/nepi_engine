@@ -438,7 +438,7 @@ class NavPoseIF(NodeIF):
 
     def update_status_msg(self, status_msg):
 
-        self.status_pub_rate = 3
+        self.status_pub_rate = 5
 
         avg_rate = 0
         if len(self.time_list) > 0:

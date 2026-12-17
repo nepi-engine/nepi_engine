@@ -1910,7 +1910,7 @@ class NodeIF:
         if status_pub_rate < 1:
             self.status_pub_rate = 1
         status_delay = float(1) / self.status_pub_rate 
-        nepi_sdk.start_timer_process(1.0, self._nodeIFPublishStatus, oneshot = True)
+        nepi_sdk.start_timer_process(status_delay, self._nodeIFPublishStatus, oneshot = True)
 
 
 
