@@ -88,7 +88,7 @@ class SystemMgr():
 
     STATES_DICT = dict()
 
-    RUN_MODES = ['develop','deploy']
+    RUN_MODES = ['develop','setup','deploy']
 
     REQD_STORAGE_SUBDIRS = ["ai_models", 
                         "ai_training",
@@ -221,8 +221,9 @@ class SystemMgr():
     debug_options = nepi_sdk.DEBUG_OPTIONS
     debug_namespace = 'ALL'
 
-    user_restriction_options = USER_RESTRICTION_OPTIONS
-    user_restrictions = []
+    restriction_options = USER_RESTRICTION_OPTIONS
+    deploy_restrictions = []
+    setup_restrictions = []
 
     supported_device_types = SUPPORTED_DEVICE_TYPES
     supported_device_descriptions = SUPPORTED_DEVICE_DESCRIPTIONS
@@ -477,7 +478,7 @@ class SystemMgr():
         nepi_system.update_nepi_docker_config("NEPI_RUNNING",1)
 
         self.status_msg.sys_run_mode_options = self.RUN_MODES
-        self.status_msg.user_restriction_options = self.user_restriction_options
+        self.status_msg.restriction_options = self.restriction_options
         #self.status_msg.sys_managers_base_list = self.managers_base_list
         
         ### Load System Manager Params
@@ -530,13 +531,17 @@ class SystemMgr():
                 'namespace': self.node_namespace,
                 'factory_val': self.run_mode
             },
-            'user_restriction_options': {
+            'restriction_options': {
                 'namespace': self.node_namespace,
-                'factory_val': self.user_restriction_options
+                'factory_val': self.restriction_options
             },
-            'user_restrictions': {
+            'deploy_restrictions': {
                 'namespace': self.node_namespace,
-                'factory_val': self.user_restrictions
+                'factory_val': self.deploy_restrictions
+            },
+            'setup_restrictions': {
+                'namespace': self.node_namespace,
+                'factory_val': self.setup_restrictions
             },
             'user_login_enabled': {
                 'namespace': self.node_namespace,
@@ -702,20 +707,36 @@ class SystemMgr():
                 'callback': self.setDebugNamaspaceCb, 
                 'callback_args': ()
             },
-            'add_user_restriction': {
+            'add_deploy_restriction': {
                 'namespace': self.base_namespace,
-                'topic': 'add_user_restriction',
+                'topic': 'add_deploy_restriction',
                 'msg': String,
                 'qsize': 10,
-                'callback': self.addUserRestrictionCb, 
+                'callback': self.addDeployRestrictionCb, 
                 'callback_args': ()
             },
-            'remove_user_restriction': {
+            'remove_deploy_restriction': {
                 'namespace': self.base_namespace,
-                'topic': 'remove_user_restriction',
+                'topic': 'remove_deploy_restriction',
                 'msg': String,
                 'qsize': 10,
-                'callback': self.removeUserRestrictionCb, 
+                'callback': self.removeDeployRestrictionCb, 
+                'callback_args': ()
+            },
+            'add_setup_restriction': {
+                'namespace': self.base_namespace,
+                'topic': 'add_setup_restriction',
+                'msg': String,
+                'qsize': 10,
+                'callback': self.addSetupRestrictionCb, 
+                'callback_args': ()
+            },
+            'remove_setup_restriction': {
+                'namespace': self.base_namespace,
+                'topic': 'remove_setup_restriction',
+                'msg': String,
+                'qsize': 10,
+                'callback': self.removeSetupRestrictionCb, 
                 'callback_args': ()
             },
             'enable_user_login': {
@@ -939,11 +960,11 @@ class SystemMgr():
     def initConfig(self):
         if self.node_if is not None:
 
-            user_restriction_options = self.node_if.get_param("user_restriction_options")
-            if user_restriction_options is not None:
-                for option in user_restriction_options:
-                    if option not in self.user_restriction_options:
-                        self.user_restriction_options.append(option)
+            restriction_options = self.node_if.get_param("restriction_options")
+            if restriction_options is not None:
+                for option in restriction_options:
+                    if option not in self.restriction_options:
+                        self.restriction_options.append(option)
     
     
             supported_device_types = self.node_if.get_param("supported_device_types")
@@ -1033,8 +1054,9 @@ class SystemMgr():
                 managers_active_list.remove('MANAGER-SOFTWARE')
             self.managers_active_list = managers_active_list
             #self.run_mode = self.node_if.get_param('run_mode')
-            self.user_restriction_options = self.node_if.get_param('user_restriction_options')
-            self.user_restrictions = self.node_if.get_param('user_restrictions')
+            self.restriction_options = self.node_if.get_param('restriction_options')
+            self.deploy_restrictions = self.node_if.get_param('deploy_restrictions')
+            self.setup_restrictions = self.node_if.get_param('setup_restrictions')
             self.user_login_enabled = self.node_if.get_param('user_login_enabled')
 
             if do_updates == True:
@@ -1706,7 +1728,9 @@ class SystemMgr():
 
         user_restricted = []
         if self.run_mode == 'deploy':
-            user_restricted = self.user_restrictions
+            user_restricted = self.deploy_restrictions
+        if self.run_mode == 'setup':
+            user_restricted = self.setup_restrictions
         self.status_msg.user_restricted = user_restricted
 
         self.user_login_mode_set = self.user_login_enabled and self.user_login_password_valid
@@ -1818,32 +1842,56 @@ class SystemMgr():
                 self.updateSystemAdminSettings()
 
 
-    def addUserRestrictionCb(self, msg):
+    def addDeployRestrictionCb(self, msg):
         if self.admin_mode_set == True:
             name = msg.data
-            if name not in self.user_restriction_options:
-                self.user_restriction_options.append(name)
+            if name not in self.restriction_options:
+                self.restriction_options.append(name)
 
-            if name not in self.user_restrictions:
-                self.user_restrictions.append(name)
+            if name not in self.deploy_restrictions:
+                self.deploy_restrictions.append(name)
                 self.updateSystemAdminSettings()
         if self.node_if is not None:
-            self.node_if.set_param('user_restrictions',self.user_restrictions)
+            self.node_if.set_param('deploy_restrictions',self.deploy_restrictions)
             self.node_if.save_config()
 
 
-    def removeUserRestrictionCb(self, msg):
+    def removeDeployRestrictionCb(self, msg):
         if self.admin_mode_set == True:
             name = msg.data
-            if name in self.user_restrictions:  
-                self.user_restrictions.remove(name)
+            if name in self.deploy_restrictions:  
+                self.deploy_restrictions.remove(name)
                 self.updateSystemAdminSettings()
                 if self.node_if is not None:
-                    self.node_if.set_param('user_restrictions',self.user_restrictions)
+                    self.node_if.set_param('deploy_restrictions',self.deploy_restrictions)
                     self.node_if.save_config()
 
 
   
+    def addSetupRestrictionCb(self, msg):
+        if self.admin_mode_set == True:
+            name = msg.data
+            if name not in self.restriction_options:
+                self.restriction_options.append(name)
+
+            if name not in self.setup_restrictions:
+                self.setup_restrictions.append(name)
+                self.updateSystemAdminSettings()
+        if self.node_if is not None:
+            self.node_if.set_param('setup_restrictions',self.setup_restrictions)
+            self.node_if.save_config()
+
+
+    def removeSetupRestrictionCb(self, msg):
+        if self.admin_mode_set == True:
+            name = msg.data
+            if name in self.setup_restrictions:  
+                self.setup_restrictions.remove(name)
+                self.updateSystemAdminSettings()
+                if self.node_if is not None:
+                    self.node_if.set_param('setup_restrictions',self.setup_restrictions)
+                    self.node_if.save_config()
+
     ###################
     ## Managers Mgr Callbacks
     def enableAllCb(self,msg):
@@ -2122,7 +2170,8 @@ class SystemMgr():
         self.status_msg.sys_debug_options = self.debug_options
         self.status_msg.sys_debug_namespace = self.debug_namespace
 
-        self.status_msg.user_restrictions = self.user_restrictions
+        self.status_msg.deploy_restrictions = self.deploy_restrictions
+        self.status_msg.setup_restrictions = self.setup_restrictions
         self.status_msg.user_login_enabled = self.user_login_enabled
         self.status_msg.user_login_password_valid = self.user_login_password_valid 
         

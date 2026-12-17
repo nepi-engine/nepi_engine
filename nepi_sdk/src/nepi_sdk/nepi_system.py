@@ -132,13 +132,13 @@ def set_managers_running(value):
     success = nepi_sdk.set_param(param_namespace, value)
     return success
 
-def get_user_restrictions():
-    param_namespace = nepi_sdk.create_namespace(nepi_sdk.get_base_namespace(),'user_restrictions')
+def get_deploy_restrictions():
+    param_namespace = nepi_sdk.create_namespace(nepi_sdk.get_base_namespace(),'deploy_restrictions')
     data = nepi_sdk.get_param(param_namespace, [])
     return data
 
-def set_user_restrictions(value):
-    param_namespace = nepi_sdk.create_namespace(nepi_sdk.get_base_namespace(),'user_restrictions')
+def set_deploy_restrictions(value):
+    param_namespace = nepi_sdk.create_namespace(nepi_sdk.get_base_namespace(),'deploy_restrictions')
     success = nepi_sdk.set_param(param_namespace, value)
     return success
 

@@ -293,6 +293,14 @@ class ConnectNodeIF(NodeIF):
                 if_dict = self.IF_DICT
                 )
 
+        # NodeIF.__init__ leaves this IF's own ConnectIFStatus in self.status_msg,
+        # which get_status_msg() would hand out as the source's status until the
+        # source's first status arrives. A source that never connects then put a
+        # ConnectIFStatus in the caller's status field, and the caller's whole
+        # status message failed to serialize (Auto PT with its saved camera
+        # missing, 2026-12-16). None until the source publishes.
+        self.status_msg = None
+
         # NodeIF's own ready flag. Not self.wait_for_ready(): every connect subclass
         # overrides it to wait on its self.ready, which it sets only after this returns.
         ready = super().get_ready_state()
