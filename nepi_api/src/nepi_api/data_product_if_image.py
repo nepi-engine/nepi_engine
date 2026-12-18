@@ -2996,12 +2996,13 @@ class BaseImageIF(DataProductIF):
             [self.height_adj,self.width_adj] = [height,width]
         #self.msg_if.pub_warn("Got Image size: " + str([height,width]) , throttle_s = 5)
 
-        
+        #self.msg_if.pub_warn("Got Source Status Dict: " + str(source_status_dict) , throttle_s = 10)
         if self.callback_dict.get('get_source_status_callback', None) is not None and  source_status_dict is None:
                 try:
                     source_status_dict = self.callback_dict['get_source_status_callback']()
                 except Exception as e:
                     self.msg_if.pub_debug("Failed to get_source_status_callback: " + str(e) , throttle_s = 5)
+        self.source_status_dict = source_status_dict
         if source_status_dict is None:
             source_status_dict = dict()
         self.source_status_dict = source_status_dict
@@ -5020,16 +5021,9 @@ class BaseImageIF(DataProductIF):
             # navpose = nepi_nav.get_navpose_from_dict(navpose_dict)
             # stab_adjust_rotate_deg = navpose['roll_deg']
 
-            if navpose_dict.get('has_pan_tilt', False) == True:
-                roll_deg = navpose_dict.get('roll_deg',0)
-                pitch_deg = navpose_dict.get('pitch_deg',0)
-                yaw_deg = navpose_dict.get('pan_tilt_yaw_deg',0) - navpose_dict.get('yaw_deg',0)                
-                [ar,ap,ayw]  = nepi_utils.rotate_angles([roll_deg, pitch_deg, 0 ],yaw_deg,'z')
-                stab_adjust_rotate_deg = ar
-                #self.msg_if.pub_warn("Stabilize Calc degrees: " + str([roll_deg, pitch_deg, yaw_deg, stab_adjust_rotate_deg ]) , throttle_s = 5)
-            else:
-                stab_adjust_rotate_deg = navpose_dict.get('roll_deg',0)
-
+            source_pose = nepi_nav.get_sourcepose_from_dict(navpose_dict)
+            stab_adjust_rotate_deg = source_pose['roll_deg']
+            #self.msg_if.pub_warn("Calc Stabilize Adjust: " + str(stab_adjust_rotate_deg) , throttle_s = 0.5)
             if len(self.stabilize_rotate_degs) > self.stabilize_rotate_avg:
                 self.stabilize_rotate_degs.pop(0)
 

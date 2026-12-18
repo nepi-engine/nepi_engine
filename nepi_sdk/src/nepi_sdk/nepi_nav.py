@@ -1811,6 +1811,7 @@ def get_navpose_from_dict(npdata_dict, transform_dict = None):
           npdata_dict[key] = 0
       except:
         pass
+
   try:
     navpose_dict['timestamp'] = npdata_dict.get('timestamp',nepi_utils.get_time())
     navpose_dict['navpose_frame'] = npdata_dict['navpose_frame']
@@ -1868,6 +1869,131 @@ def get_navpose_from_dict(npdata_dict, transform_dict = None):
 
   
   return navpose
+
+
+def get_sourcepose_from_dict(npdata_dict, transform_dict = None):
+
+  source_dict = copy.deepcopy(BLANK_NAVPOSE_DICT)
+  sourcepose = copy.deepcopy(BLANK_NAVPOSE)
+ 
+  if npdata_dict is None:
+    return sourcepose
+
+  for key in source_dict.keys():
+    if key in npdata_dict.keys():
+      try:
+        if int(float(npdata_dict[key])) == -999:
+          npdata_dict[key] = 0
+      except:
+        pass
+      
+  try:
+     
+      source_dict['timestamp'] = npdata_dict.get('timestamp',nepi_utils.get_time())
+      source_dict['navpose_frame'] = npdata_dict['navpose_frame']
+      source_dict['navpose_description'] = npdata_dict['navpose_description']
+      source_dict['frame_nav'] = npdata_dict['frame_nav']
+      source_dict['frame_altitude'] = npdata_dict['frame_altitude']
+      source_dict['frame_depth'] = npdata_dict['frame_depth']
+      source_dict['geoid_height_meters'] = npdata_dict['geoid_height_meters']
+
+
+      source_dict['pan_deg'] = npdata_dict['pan_deg']
+      source_dict['tilt_deg'] = npdata_dict['tilt_deg']
+      source_dict['pan_deg_per_sec'] = npdata_dict['pan_deg_per_sec']
+      source_dict['tilt_deg_per_sec'] = npdata_dict['tilt_deg_per_sec']
+
+      prefix = ''
+      if npdata_dict.get('has_pan_tilt',False) == True:
+        prefix = 'pan_tilt_'
+
+      source_dict['latitude'] = npdata_dict[prefix + 'latitude']
+      source_dict['longitude'] = npdata_dict[prefix + 'longitude']
+      source_dict['location_m_per_sec'] = npdata_dict[prefix + 'location_m_per_sec']
+    
+      source_dict['heading_deg'] = npdata_dict[prefix + 'heading_deg']
+      source_dict['heading_deg_per_sec'] = npdata_dict[prefix + 'heading_deg_per_sec']
+      source_dict['heading_m_per_sec'] = npdata_dict[prefix + 'heading_m_per_sec']
+      
+      source_dict['altitude_m'] = npdata_dict[prefix + 'altitude_m']
+      source_dict['altitude_m_per_sec'] = npdata_dict[prefix + 'altitude_m_per_sec']
+      
+      source_dict['depth_m'] = npdata_dict[prefix + 'depth_m']
+      source_dict['depth_m_per_sec'] = npdata_dict[prefix + 'depth_m_per_sec']
+    
+
+      source_dict['has_position'] = True
+      if npdata_dict.get('has_pan_tilt', False) == True:
+          x_m = npdata_dict.get('x_m',0)
+          y_m = npdata_dict.get('y_m',0)
+          yaw_deg = npdata_dict.get('pan_tilt_yaw_deg',0) - npdata_dict.get('yaw_deg',0)                
+          [ax,ay,az]  = rotate_enu_point([x_m, y_m, 0 ],yaw_deg,'z')
+          source_dict['x_m'] = ax
+          source_dict['y_m'] = ay
+          source_dict['z_m'] = npdata_dict.get('pan_tilt_z_m',0)
+          #logger.log_warn("Stabilize Calc x y stab for yaw: " + str([ax, ay, yaw_deg ]) , throttle_s = 5)
+
+          x_m_per_second = npdata_dict.get('x_m_per_second',0)
+          y_m_per_second = npdata_dict.get('y_m_per_second',0)
+          yaw_deg = npdata_dict.get('pan_tilt_yaw_deg',0) - npdata_dict.get('yaw_deg',0)                
+          [ax,ay,az]  = rotate_enu_point([x_m_per_second, y_m_per_second, 0 ],yaw_deg,'z')
+          source_dict['x_m_per_second'] = ax
+          source_dict['y_m_per_second'] = ay
+          #source_dict['z_m_per_second'] = npdata_dict.get('pan_tilt_z_m_per_second',0)
+  
+
+      else:
+          source_dict['roll_deg'] = npdata_dict.get('roll_deg',0)
+          source_dict['pitch_deg'] = npdata_dict.get('pitch_deg',0)
+          source_dict['yaw_deg'] = npdata_dict.get('yaw_deg',0)
+
+          source_dict['roll_deg_per_second'] = npdata_dict.get('roll_deg_per_second',0)
+          source_dict['pitch_deg_per_second'] = npdata_dict.get('pitch_deg_per_second',0)
+          source_dict['yaw_deg_per_second'] = npdata_dict.get('yaw_deg_per_second',0)
+
+
+      source_dict['has_orientation'] = True
+      if npdata_dict.get('has_pan_tilt', False) == True:
+          roll_deg = npdata_dict.get('roll_deg',0)
+          pitch_deg = npdata_dict.get('pitch_deg',0)
+          yaw_deg = npdata_dict.get('pan_tilt_yaw_deg',0) - npdata_dict.get('yaw_deg',0)                
+          [ar,ap,ayw]  = rotate_enu_angles([roll_deg, pitch_deg, 0 ],yaw_deg,'z')
+          source_dict['roll_deg'] = ar
+          source_dict['pitch_deg'] = ap
+          source_dict['yaw_deg'] = npdata_dict.get('pan_tilt_yaw_deg',0)
+          #logger.log_warn("Stabilize Calc r p stab for yaw: " + str([ar, ap, yaw_deg ]) , throttle_s = 5)
+
+          roll_deg_per_second = npdata_dict.get('roll_deg_per_second',0)
+          pitch_deg_per_second = npdata_dict.get('pitch_deg_per_second',0)
+          yaw_deg = npdata_dict.get('pan_tilt_yaw_deg',0) - npdata_dict.get('yaw_deg',0)                
+          [ar,ap,ayw]  = rotate_enu_angles([roll_deg_per_second, pitch_deg_per_second, 0 ],yaw_deg,'z')
+          source_dict['roll_deg_per_second'] = ar
+          source_dict['pitch_deg_per_second'] = ap
+          source_dict['yaw_deg_per_second'] = npdata_dict.get('pan_tilt_yaw_deg_per_second',0)
+         
+
+      else:
+          source_dict['roll_deg'] = npdata_dict.get('roll_deg',0)
+          source_dict['pitch_deg'] = npdata_dict.get('pitch_deg',0)
+          source_dict['yaw_deg'] = npdata_dict.get('yaw_deg',0)
+
+          source_dict['roll_deg_per_second'] = npdata_dict.get('roll_deg_per_second',0)
+          source_dict['pitch_deg_per_second'] = npdata_dict.get('pitch_deg_per_second',0)
+          source_dict['yaw_deg_per_second'] = npdata_dict.get('yaw_deg_per_second',0)
+
+          
+      
+      npt_dict = transform_navpose_dict(source_dict,transform_dict)
+
+      for key in sourcepose.keys():
+        sourcepose[key] = npt_dict[key]
+   
+  except Exception as e:
+    logger.log_warn("Failed to Get NavPose From Dict: " + str(e) , throttle_s = 5.0)
+    return sourcepose
+
+  
+  return sourcepose
 
 
 

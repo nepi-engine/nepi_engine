@@ -720,12 +720,19 @@ class ConnectNavPoseIF(ConnectSystemIF):
 
     def _dataCb(self,data_msg):
         # ConnectSystemIF.subscribe_topic registers the data subscriber with _dataCb
+        #self.msg_if.pub_warn("CNP Data Msg Cb Roll_Deg: ", data = data_msg.roll_deg , throttle_s = 10.0)
         self._navposeCb(data_msg)
 
     def _navposeCb(self,navpose_msg):
-
         navpose_dict = nepi_nav.convert_navpose_msg2dict(navpose_msg)
+        #self.msg_if.pub_warn("CNP Cb Roll_Deg MGS DICT: ", data = [navpose_msg.roll_deg,navpose_dict['roll_deg']] , throttle_s = 10.0)
         #self.msg_if.pub_warn("Got navpose dict: " + str(navpose_dict), throttle_s = 5)
+        self.data_lock.acquire()
+        self.data_msg = navpose_msg
+        self.data_dict = navpose_dict
+        self.navpose_dict = navpose_dict
+        self.data_lock.release()
+        self.got_data = True
         if self.data_callback is not None:
             self.data_callback(navpose_dict)
         if self.navpose_callback is not None:
@@ -734,12 +741,7 @@ class ConnectNavPoseIF(ConnectSystemIF):
             except:
                 pass
         
-        self.data_lock.acquire()
-        self.data_msg = navpose_msg
-        self.data_dict = navpose_dict
-        self.navpose_dict = navpose_dict
-        self.data_lock.release()
-        self.got_data = True
+
 
 
 

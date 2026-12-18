@@ -456,8 +456,8 @@ class NavPoseIF(NodeIF):
             if avg_time > .01:
                 avg_rate = float(1) / avg_time
         status_msg.avg_pub_rate = avg_rate
-        status_msg.navpose_msg = navpose_msg
-        #self.msg_if.pub_warn("Updated Status Msg: ", data = self.status_msg , throttle_s = 10.0)
+        status_msg.navpose_msg = copy.deepcopy(self.navpose_msg)
+        #self.msg_if.pub_warn(self.node_if_prefix + " Updated NavPose Status Msg: ", data = status_msg.roll_deg , throttle_s = 10.0)
 
         self.status_msg = copy.deepcopy(status_msg)
         return status_msg
@@ -476,15 +476,15 @@ class NavPoseIF(NodeIF):
             dict: The last nav pose data dictionary, or None if no NavPose message
                 has arrived from the connected source yet.
         """
-        if self.navpose_msg is None:
-            return None
-        self.data_lock.acquire()
-        navpose_msg = copy.deepcopy(self.navpose_msg)
-        self.data_lock.release()
-        if navpose_msg is None:
-            navpose_msg = NavPose()
+        # if self.navpose_msg is None:
+        #     return None
+        # self.data_lock.acquire()
+        # navpose_msg = copy.deepcopy(self.navpose_msg)
+        # self.data_lock.release()
+        # if navpose_msg is None:
+        #     navpose_msg = NavPose()
   
-        return navpose_msg
+        return copy.deepcopy(self.navpose_msg)
 
     def get_navpose_dict(self):
         """Return a deep copy of the most recently published nav pose dictionary.
@@ -492,12 +492,12 @@ class NavPoseIF(NodeIF):
         Returns:
             dict: The last nav pose data dictionary.
         """
-        self.navpose_dict_lock.acquire()
-        navpose_dict = copy.deepcopy(self.navpose_dict)
-        self.navpose_dict_lock.release()
-        if navpose_dict is None:
-            navpose_dict = copy.deepcopy(nepi_nav.BLANK_NAVPOSE_DICT)
-        return navpose_dict
+        # self.navpose_dict_lock.acquire()
+        # navpose_dict = copy.deepcopy(self.navpose_dict)
+        # self.navpose_dict_lock.release()
+        # if navpose_dict is None:
+        #     navpose_dict = copy.deepcopy(nepi_nav.BLANK_NAVPOSE_DICT)
+        return copy.deepcopy(self.navpose_dict)
 
     def get_navpose(self, transform_dict = None):
         """Return a deep copy of the most recently published nav pose dictionary.
@@ -505,10 +505,10 @@ class NavPoseIF(NodeIF):
         Returns:
             dict: The last nav pose data dictionary.
         """
-        self.data_lock.acquire()
-        navpose_dict = copy.deepcopy(self.data_dict)
-        self.data_lock.release()
-
+        # self.data_lock.acquire()
+        # navpose_dict = copy.deepcopy(self.data_dict)
+        # self.data_lock.release()
+        navpose_dict = copy.deepcopy(self.navpose_dict)
         navpose = nepi_nav.get_navpose_from_dict(navpose_dict, transform_dict)
         return navpose
 
@@ -770,6 +770,7 @@ class NavPoseIF(NodeIF):
                 navpose_msg = None
                 try:
                     navpose_msg = nepi_nav.convert_navpose_dict2msg(np_dict)
+                    #self.msg_if.pub_warn("NavPose IF got Roll_Deg dict and msg: ", data = [np_dict['roll_deg'], navpose_msg.roll_deg] , throttle_s = 10.0)
                 except Exception as e:
                     self.msg_if.pub_warn("Failed to convert navpose data to msg: " + str(e) , throttle_s = 5.0)
                     success = False
@@ -782,7 +783,7 @@ class NavPoseIF(NodeIF):
                     except Exception as e:
                         self.msg_if.pub_warn("Failed to publish navpose data msg: " + str(e) , throttle_s = 5.0)
                         success = False
-
+            
 
             ###################################
             # Get Stats

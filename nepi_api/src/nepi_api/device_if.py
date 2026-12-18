@@ -325,64 +325,65 @@ class DeviceIF(NodeIF):
 
         ##################################
         # Setup Transform IF Class ####################
-
-        self.msg_if.pub_info("Starting New Transfrom IF Initialization" , color = 'RED')
-        self.transform_if = TransformIF(namespace = self.node_namespace,
-                                source_ref_description = 'Unknown',
-                                end_ref_description = self.node_name + '_frame',                                
-                                info_dict = self.info_dict,
-                                msg_if = self.msg_if,
-                                node_if = self.node_if)
-        self.if_dict['transform_if'] = self.transform_if
-
-
-
-        ##################################
-        # Setup NavPose IF Class ####################
-        self.msg_if.pub_info("Starting New NavPose IF Initialization" , color = 'RED')
-        self.navpose_if = NavPoseIF(namespace = self.node_namespace,
-                                frame_name = self.node_name,
-                                info_dict = self.info_dict,
-                                msg_if = self.msg_if,
-                                node_if = self.node_if,
-                                save_data_if = self.save_data_if,
-                                transform_if = self.transform_if)
-        self.if_dict['navpose_if'] = self.navpose_if
+        if self.ID != 'npx':
+            self.msg_if.pub_info("Starting New Transfrom IF Initialization" , color = 'RED')
+            self.transform_if = TransformIF(namespace = self.node_namespace,
+                                    source_ref_description = 'Unknown',
+                                    end_ref_description = self.node_name + '_frame',                                
+                                    info_dict = self.info_dict,
+                                    msg_if = self.msg_if,
+                                    node_if = self.node_if)
+            self.if_dict['transform_if'] = self.transform_if
 
 
-        ##################################
-        # Setup Connect NavPose IF Class ####################
-        if connect_navpose_if is not None:
-            self.msg_if.pub_info("Using Passed NavPose IF", color = 'BLUE')
-            self.connect_navpose_if = connect_navpose_if
 
-
-        else:
-            self.msg_if.pub_info("Starting New Connect NavPose IF Initialization" , color = 'RED')
-            # No default source. ConnectSystemIF passes its namespace argument through
-            # as the connect's selected_topic, and ConnectNodeIF restores the saved
-            # selection only when that default is "None". Passing node_namespace here
-            # would make every device select itself (not a navpose topic, so its navpose
-            # never publishes) and throw away the operator's saved pick on restart.
-            self.connect_navpose_if = ConnectNavPoseIF(
-                                    namespace = self.node_namespace,
-                                    navpose_callback = self._pubNavposeCb,
+            ##################################
+            # Setup NavPose IF Class ####################
+            self.msg_if.pub_info("Starting New NavPose IF Initialization" , color = 'RED')
+            self.navpose_if = NavPoseIF(namespace = self.node_namespace,
+                                    frame_name = self.node_name,
+                                    info_dict = self.info_dict,
                                     msg_if = self.msg_if,
                                     node_if = self.node_if,
-                                    transform_if = self.transform_if,
-                                    navpose_if = self.navpose_if)
-            # The source's data is republished on this device's own navpose topic, so
-            # selecting that topic as the source would feed every message back to itself
-            self.connect_navpose_if.exclude_namespaces_list.append(self.navpose_if.get_namespace())
-            # A saved config can hold the node namespace as the
-            # selection. Clear it, persisted value included, so the device starts
-            # unselected instead of stuck on a topic that can never connect.
-            if self.connect_navpose_if.get_selected_topic() == self.node_namespace:
-                self.connect_navpose_if.set_selected_topic('None')
-        self.connect_if_dict['connect_navpose_if'] = self.connect_navpose_if
-        connect_navpose_namespace = self.connect_navpose_if.get_namespace()
-        self.msg_if.pub_debug("Using Node and Connect Navpose Namespace", data = [self.node_namespace, connect_navpose_namespace], color = 'BLUE')
-        nepi_sdk.sleep(0.1)
+                                    save_data_if = self.save_data_if,
+                                    transform_if = self.transform_if)
+            self.if_dict['navpose_if'] = self.navpose_if
+
+
+            ##################################
+            # Setup Connect NavPose IF Class ####################
+
+            if connect_navpose_if is not None:
+                self.msg_if.pub_info("Using Passed NavPose IF", color = 'BLUE')
+                self.connect_navpose_if = connect_navpose_if
+
+
+            else:
+                self.msg_if.pub_info("Starting New Connect NavPose IF Initialization" , color = 'RED')
+                # No default source. ConnectSystemIF passes its namespace argument through
+                # as the connect's selected_topic, and ConnectNodeIF restores the saved
+                # selection only when that default is "None". Passing node_namespace here
+                # would make every device select itself (not a navpose topic, so its navpose
+                # never publishes) and throw away the operator's saved pick on restart.
+                self.connect_navpose_if = ConnectNavPoseIF(
+                                        namespace = self.node_namespace,
+                                        navpose_callback = self._pubNavposeCb,
+                                        msg_if = self.msg_if,
+                                        node_if = self.node_if,
+                                        transform_if = self.transform_if,
+                                        navpose_if = self.navpose_if)
+                # The source's data is republished on this device's own navpose topic, so
+                # selecting that topic as the source would feed every message back to itself
+                self.connect_navpose_if.exclude_namespaces_list.append(self.navpose_if.get_namespace())
+                # A saved config can hold the node namespace as the
+                # selection. Clear it, persisted value included, so the device starts
+                # unselected instead of stuck on a topic that can never connect.
+                if self.connect_navpose_if.get_selected_topic() == self.node_namespace:
+                    self.connect_navpose_if.set_selected_topic('None')
+            self.connect_if_dict['connect_navpose_if'] = self.connect_navpose_if
+            connect_navpose_namespace = self.connect_navpose_if.get_namespace()
+            self.msg_if.pub_debug("Using Node and Connect Navpose Namespace", data = [self.node_namespace, connect_navpose_namespace], color = 'BLUE')
+            nepi_sdk.sleep(0.1)
         ##############################
         # Start Device IF Processes
         ##############################]
@@ -422,8 +423,10 @@ class DeviceIF(NodeIF):
 
 
     def _pubNavposeCb(self, navpose_dict):
-        if navpose_dict is not None and self.navpose_if is not None:
-            try:
-                self.navpose_if.publish_navpose(navpose_dict)
-            except:
-                pass
+        if self.ID != 'npx':
+            if navpose_dict is not None and self.navpose_if is not None:
+                #self.msg_if.pub_warn("Device IF _pubNavposeCb got Roll_Deg  DICT: ", data = navpose_dict['roll_deg'] , throttle_s = 10.0)
+                try:
+                    self.navpose_if.publish_navpose(navpose_dict)
+                except:
+                    pass

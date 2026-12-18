@@ -1684,12 +1684,14 @@ class NodeIF:
             navpose_msg = NavPose()
         return navpose_msg
 
+
     def get_navpose_dict(self):
         if self.navpose_if is not None:
             navpose_dict = self.navpose_if.get_navpose_dict()
         else:
             navpose_dict = copy.deepcopy(nepi_nav.BLANK_NAVPOSE_DICT)
         return navpose_dict
+
 
 
     def get_blank_navpose_dict(self):
@@ -1709,6 +1711,7 @@ class NodeIF:
         else:
             navpose = copy.deepcopy(nepi_nav.BLANK_NAVPOSE)
         return navpose
+
 
     def get_blank_navpose(self):
         """Return a deep copy of the blank navpose template.
