@@ -307,8 +307,8 @@ class BaseImageIF(DataProductIF):
     )
 
 
-    # Display settings of one target style. Targets that follow their style
-    # (display_follow_style) are drawn with these, so a change shows at once.
+    # Display settings of one target style. A new target in the style takes these
+    # and keeps them, so a change applies only to targets made after it.
     DEFAULT_TARGETS_STYLE_DICT = dict(
             display_size_ratio = 0.5,
             display_thickness_ratio = 0.5,
@@ -326,7 +326,8 @@ class BaseImageIF(DataProductIF):
 
     # targets_display_type is the selected style: new click and drag targets
     # are drawn in it, and the targets display controls apply to it.
-    # targets_frame is the lock frame new targets get; a target never changes its own.
+    # targets_frame is the lock frame new targets get. A target never changes its lock
+    # frame, nor the display settings it took from its style when it was made.
     # styles_dict holds one settings set per nepi_targets.TARGET_DISPLAY_TYPE_OPTIONS style.
     DEFAULT_TARGETS_DISPLAY_DICT = dict(
             targets_enabled = False,
@@ -350,10 +351,9 @@ class BaseImageIF(DataProductIF):
                         'display_type','display_name','display_text',
                         'display_size_ratio','display_thickness_ratio','display_text_ratio','display_transparency_ratio',
                         'display_r','display_g','display_b','display_rotate_deg',
-                        'show_name','show_frame','show_pixel','show_source','show_system','show_global','show_text',
-                        'display_follow_style']
+                        'show_name','show_frame','show_pixel','show_source','show_system','show_global','show_text']
 
-    # Target display keys taken from the target's style when it follows its style
+    # Target display keys a new target takes from its style
     TARGET_STYLE_KEYS = ['display_size_ratio','display_thickness_ratio','display_text_ratio','display_transparency_ratio',
                         'show_name','show_frame','show_pixel','show_source','show_system','show_global','show_text']
 
@@ -2378,6 +2378,9 @@ class BaseImageIF(DataProductIF):
                     if key in overlays_dict.keys():
                         self.overlays_dict[key] = overlays_dict[key]
 
+            targets_display_dict = self.node_if.get_param(self.node_if_prefix +  'targets_display_dict', None)
+            self.targets_display_dict = self._mergeTargetsDisplayDict(targets_display_dict)
+
             targets_dict = self.node_if.get_param(self.node_if_prefix +  'targets_dict', None)
             loaded_targets_dict = dict()
             if targets_dict is not None:
@@ -2385,14 +2388,14 @@ class BaseImageIF(DataProductIF):
                     try:
                         target_dict = copy.deepcopy(nepi_targets.BLANK_TARGET_DICT)
                         target_dict.update(targets_dict[name])
+                        # A target saved while targets followed their style takes the saved style's settings once
+                        if target_dict.pop('display_follow_style', False) == True:
+                            target_dict = self._takeTargetStyle(target_dict)
                         loaded_targets_dict[name] = target_dict
                     except Exception as e:
                         self.msg_if.pub_warn("Failed to load saved target " + str(name) + ": " + str(e))
             with self.targets_lock:
                 self.targets_dict = loaded_targets_dict
-
-            targets_display_dict = self.node_if.get_param(self.node_if_prefix +  'targets_display_dict', None)
-            self.targets_display_dict = self._mergeTargetsDisplayDict(targets_display_dict)
 
         if do_updates == True:
             pass
@@ -2971,7 +2974,7 @@ class BaseImageIF(DataProductIF):
                                 targets_dict = dict(self.targets_dict)
                             for target_name, target_dict in targets_dict.items():
                                 try:
-                                    cv2_img = self._renderTarget(cv2_img, self._getTargetDisplayDict(target_dict))
+                                    cv2_img = self._renderTarget(cv2_img, target_dict)
                                 except Exception as e:
                                     self.msg_if.pub_warn("Failed to render target " + str(target_name) + ": " + str(e), throttle_s = 5)
 
@@ -3066,7 +3069,7 @@ class BaseImageIF(DataProductIF):
                             with self.targets_lock:
                                 targets_dict = dict(self.targets_dict)
                             for target_dict in targets_dict.values():
-                                targets_msg_list.append(nepi_targets.convert_target_dict2msg(self._getTargetDisplayDict(target_dict)))
+                                targets_msg_list.append(nepi_targets.convert_target_dict2msg(target_dict))
                             targets_msg.targets = targets_msg_list
                             targets_msg.num_targets = len(targets_msg_list)
                             self.node_if.publish_pub(self.node_if_prefix + 'targets_pub', targets_msg)
@@ -4076,8 +4079,10 @@ class BaseImageIF(DataProductIF):
         Fields the target dict leaves unset are filled from the targets controls:
         an empty name gets the next free name of its style, an unknown style
         gets the selected style, an unknown lock frame the selected frame. A
-        target without display settings (size, thickness and text ratios all 0)
-        follows its style's settings.
+        target without display settings (size, thickness and text ratios all 0),
+        or with display_follow_style True, takes its style's current settings.
+        A target keeps its display settings and lock frame: later changes to
+        the targets controls apply only to targets added after them.
 
         Args:
             x_deg (float, optional): Yaw in the target's lock frame, deg, positive left. Defaults to None, which keeps the target dict's own.
@@ -4235,7 +4240,8 @@ class BaseImageIF(DataProductIF):
             follow_style = (target_dict['display_size_ratio'] == 0 and \
                             target_dict['display_thickness_ratio'] == 0 and \
                             target_dict['display_text_ratio'] == 0)
-        target_dict['display_follow_style'] = follow_style
+        if follow_style == True:
+            target_dict = self._takeTargetStyle(target_dict)
         if target_dict['name'] == '':
             with self.targets_lock:
                 target_dict['name'] = self._getNewTargetName(target_dict['display_type'])
@@ -4246,7 +4252,7 @@ class BaseImageIF(DataProductIF):
         return target_dict
 
     def _createImageTargetDict(self, source_yaw_deg, source_pitch_deg, width_degs = None, height_degs = None, name = None):
-        # A click or drag target, in the selected style and lock frame, following its style
+        # A click or drag target, in the selected style and lock frame, with the style's current settings
         display_type = self.targets_display_dict['targets_display_type']
         if width_degs is None or height_degs is None:
             # A click target is as big as its style's mark
@@ -4317,22 +4323,17 @@ class BaseImageIF(DataProductIF):
             max_range_m_adj = self.max_range_m
         )
 
-    def _getTargetDisplayDict(self, target_dict):
-        # A target that follows its style is drawn and published with the style's current settings
-        if target_dict.get('display_follow_style', False) != True:
-            return target_dict
-        styles_dict = self.targets_display_dict['styles_dict']
-        display_type = target_dict.get('display_type','')
-        if display_type not in styles_dict.keys():
-            return target_dict
-        style_dict = styles_dict[display_type]
-        target_dict = dict(target_dict)
-        for key in self.TARGET_STYLE_KEYS:
-            target_dict[key] = style_dict[key]
-        color_rgb = style_dict['display_color_rgb']
-        target_dict['display_r'] = int(color_rgb[0])
-        target_dict['display_g'] = int(color_rgb[1])
-        target_dict['display_b'] = int(color_rgb[2])
+    def _takeTargetStyle(self, target_dict):
+        # Copy the current settings of the target's style into the target. It keeps them,
+        # like its lock frame: a later style change applies only to targets made after it.
+        style_dict = self.targets_display_dict['styles_dict'].get(target_dict['display_type'], None)
+        if style_dict is not None:
+            for key in self.TARGET_STYLE_KEYS:
+                target_dict[key] = style_dict[key]
+            color_rgb = style_dict['display_color_rgb']
+            target_dict['display_r'] = int(color_rgb[0])
+            target_dict['display_g'] = int(color_rgb[1])
+            target_dict['display_b'] = int(color_rgb[2])
         return target_dict
 
     def _getTargetRenderPixel(self, yaw_deg, pitch_deg, width, height):
@@ -5006,6 +5007,11 @@ class BaseImageIF(DataProductIF):
             elif self.drag_targets_enabled == True:
                             if self.zoom_ratio < 0.01:
                                 target_dict = self._createDragTargetDict(start_pixel, stop_pixel)
+                                # A crosshair or reticle marks only the drag's center, so the drag also
+                                # shows its box, the one a zoom drag shows, until the drag is released
+                                if target_dict['display_type'] in ['crosshair','reticle'] and \
+                                        self.targets_display_dict['targets_enabled'] == True:
+                                    self.drag_window = [start_pixel[0], stop_pixel[0], start_pixel[1], stop_pixel[1]]
                                 self._storeTarget(target_dict)
 
 
@@ -5042,6 +5048,11 @@ class BaseImageIF(DataProductIF):
                 self.set_window(window)
                 self.needs_update()
             self.drag_window = None
+        elif msg.window_event == True:
+            # The release of a target drag: its drag box goes, and the next drag makes a new target
+            self.drag_window = None
+            self.drag_target_start = None
+            self.needs_update()
 
         if msg.scroll_event == True:
             scroll_pixel = [int(msg.scroll.x), int(msg.scroll.y)]
