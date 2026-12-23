@@ -243,7 +243,7 @@ class PointcloudImgPub:
         self.max_range_m = msg.range_min_max_m.stop_range
         self.width_deg = msg.width_deg
         self.height_deg = msg.height_deg
-        self.navpose_dict = nepi_nav.convert_msg2dict(msg.navpose_msg)
+        self.navpose_dict = nepi_nav.convert_navpose_msg2dict(msg.navpose_msg)
 
 
     def pointcloudCb(self, msg):

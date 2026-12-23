@@ -36,6 +36,7 @@ from nepi_sdk import nepi_nav
 from nepi_sdk import nepi_img
 from nepi_sdk import nepi_pc
 from nepi_sdk import nepi_controls
+from nepi_sdk import nepi_targets
 
 from std_msgs.msg import Empty, Int8, UInt8, UInt32, Int32, Bool, String, Float32, Float64, Header
 from sensor_msgs.msg import Image, PointCloud2
@@ -56,7 +57,8 @@ from nepi_interfaces.msg import NavPoseTrack
 
 
 from nepi_interfaces.msg import UpdateOrder, UpdateFloat, UpdateFloats, UpdateInt, UpdateInts, UpdateBool, UpdateBools, UpdateString, UpdateStringArray, UpdateTrigger
-from nepi_interfaces.msg import StringArray, ImageWindow, RangeWindow, ImagePixel, ImageMouseEvent, ImageCrosshair, ImageTarget
+from nepi_interfaces.msg import StringArray, ImageWindow, RangeWindow, ImagePixel, ImageMouseEvent
+from nepi_interfaces.msg import ImageTarget, Target, Targets, TargetsStatus
 
 from nepi_interfaces.msg import RangeWindow
 from nepi_interfaces.msg import ImageSize
@@ -79,7 +81,7 @@ IMAGE_ALL_TOPIC = 'images'
 
 ENCODING_OPTIONS = ["mono8",'rgb8','bgr8','32FC1','passthrough']
 
-PERSPECTIVE_OPTIONS = ['pov','top']
+PERSPECTIVE_OPTIONS = ['pov','range']
 
 EXAMPLE_CAPS_DICT = dict( 
         has_resolution = False,
@@ -122,19 +124,22 @@ EXAMPLE_CONTROLS_DICT = dict(
     )
 
 EXAMPLE_CALLBACK_DICT = dict(
-    needs_update_callback = None,
-    mouse_event_callback = None,
-    click_pixel_callback = None,
-    click_angle_callback = None,
-    drag_callback = None,
-    window_callback = None,
-    scroll_callback = None,
-    frame_updated_callback = None,
-    options_updated_callback = None,
-    get_source_status_callback = None,
-    get_source_navpose_callback = None,
-    pre_process_callback = None,
-    post_process_callback = None
+        needs_update_callback = None,
+        mouse_event_callback = None,
+        click_pixel_callback = None,
+        click_angle_callback = None,
+        drag_callback = None,
+        window_callback = None,
+        scroll_callback = None,
+        click_target_callback = None,
+        target_callback = None,
+        frame_updated_callback = None,
+        options_updated_callback = None,
+        get_source_status_callback = None,
+        get_sourcepose_callback = None,
+        pre_process_callback = None,
+        post_process_callback = None,
+        stabilize_updated = None
 )
 
 class BaseImageIF(DataProductIF):
@@ -274,34 +279,20 @@ class BaseImageIF(DataProductIF):
         drag_callback = None,
         window_callback = None,
         scroll_callback = None,
+        click_target_callback = None,
+        target_callback = None,
         frame_updated_callback = None,
         options_updated_callback = None,
         get_source_status_callback = None,
-        get_source_navpose_callback = None,
+        get_sourcepose_callback = None,
         pre_process_callback = None,
         post_process_callback = None,
         stabilize_updated = None
     )
 
-    BLANK_CROSSHAIR_DICT = dict(
-        x_offset_deg = 0,
-        y_offset_deg = 0,
-        rotate_deg = 0,
-        color_rgb = (0,255,0),
-        msg_str = ''
-    )
 
-    BLANK_TARGET_DICT = dict(
-        x_offset_deg = 0,
-        y_offset_deg = 0,
-        rotate_deg = 0,
-        color_rgb = (0,255,0),
-        msg_str = ''
-    )
-
-    DEFAULT_OVERLAYS_DICT = dict(
+    DEFAULT_TEXT_DICT = dict(
             overlay_text_enabled = False,
-            
             overlay_text_size_ratio = 0.5,
             overlay_text_horz_ratio = 0.0,
             overlay_text_vert_ratio = 0.0,
@@ -313,31 +304,58 @@ class BaseImageIF(DataProductIF):
             overlay_text_pose = False, 
             init_overlay_text_list = [],
             add_overlay_text_list = [],
-
-            crosshairs_enabled = False,
-            crosshairs_size_ratio = 0.5,
-            crosshairs_thickness_ratio = 0.5,
-            crosshairs_text_ratio = 0.5,
-            crosshairs_transparency_ratio = 0.0,
-            crosshairs_color_rgb = (0,255,0),
-            overlay_crosshair_names = False,
-            overlay_crosshair_pixels = False,
-            overlay_crosshair_degrees = False,
-            overlay_crosshair_text = False,
-            crosshairs_dict = dict(),
-            
-            targets_enabled = False,
-            targets_size_ratio = 0.5,
-            targets_thickness_ratio = 0.5,
-            targets_text_ratio = 0.5,
-            targets_transparency_ratio = 0.0,
-            targets_color_rgb = (0,255,0),
-            overlay_target_names = False,
-            overlay_target_pixels = False,
-            overlay_target_degrees = False,
-            overlay_target_text = False,
-            targets_dict = dict(),
     )
+
+
+    # Display settings of one target style. Targets that follow their style
+    # (display_follow_style) are drawn with these, so a change shows at once.
+    DEFAULT_TARGETS_STYLE_DICT = dict(
+            display_size_ratio = 0.5,
+            display_thickness_ratio = 0.5,
+            display_text_ratio = 0.5,
+            display_transparency_ratio = 0.0,
+            display_color_rgb = (0,255,0),
+            show_name = False,
+            show_frame = False,
+            show_pixel = False,
+            show_source = False,
+            show_system = False,
+            show_global = False,
+            show_text = False,
+    )
+
+    # targets_display_type is the selected style: new click and drag targets
+    # are drawn in it, and the targets display controls apply to it.
+    # targets_frame is the lock frame new targets get; a target never changes its own.
+    # styles_dict holds one settings set per nepi_targets.TARGET_DISPLAY_TYPE_OPTIONS style.
+    DEFAULT_TARGETS_DISPLAY_DICT = dict(
+            targets_enabled = False,
+            targets_frame = 'source',
+            targets_display_type = 'crosshair',
+            multi_targets_enabled = False,
+            styles_dict = dict(
+                crosshair = copy.deepcopy(DEFAULT_TARGETS_STYLE_DICT),
+                reticle = copy.deepcopy(DEFAULT_TARGETS_STYLE_DICT),
+                bbox = copy.deepcopy(DEFAULT_TARGETS_STYLE_DICT),
+                box = dict(DEFAULT_TARGETS_STYLE_DICT, display_transparency_ratio = 0.6),
+            ),
+    )
+
+    # Target keys saved in the targets_dict param. The rest is recomputed every frame.
+    TARGET_SAVE_KEYS = ['name','class_name','id','uid','confidence','lock_frame',
+                        'width_degs','height_degs',
+                        'source_yaw_deg','source_pitch_deg',
+                        'system_yaw_deg','system_pitch_deg',
+                        'global_yaw_deg','global_pitch_deg',
+                        'display_type','display_name','display_text',
+                        'display_size_ratio','display_thickness_ratio','display_text_ratio','display_transparency_ratio',
+                        'display_r','display_g','display_b','display_rotate_deg',
+                        'show_name','show_frame','show_pixel','show_source','show_system','show_global','show_text',
+                        'display_follow_style']
+
+    # Target display keys taken from the target's style when it follows its style
+    TARGET_STYLE_KEYS = ['display_size_ratio','display_thickness_ratio','display_text_ratio','display_transparency_ratio',
+                        'show_name','show_frame','show_pixel','show_source','show_system','show_global','show_text']
 
     controls_dict = copy.deepcopy(DEFAULT_CONTROLS_DICT)
     init_controls_dict = copy.deepcopy(DEFAULT_CONTROLS_DICT)
@@ -364,9 +382,19 @@ class BaseImageIF(DataProductIF):
     last_pub_sec = 0
     
     click_text_enabled = False
-    click_crosshair_enabled = False
-    click_target_enabled = False
-    overlays_dict = copy.deepcopy(DEFAULT_OVERLAYS_DICT) 
+    overlays_dict = copy.deepcopy(DEFAULT_TEXT_DICT) 
+
+    click_targets_enabled = False
+    drag_targets_enabled = False
+    targets_frames = nepi_targets.TARGET_FRAME_OPTIONS
+    targets_display_types = nepi_targets.TARGET_DISPLAY_TYPE_OPTIONS
+    targets_display_dict = copy.deepcopy(DEFAULT_TARGETS_DISPLAY_DICT)
+    targets_dict = dict()
+    targets_lock = None
+    targets_save_pending = False
+    # Name of the target the current drag is shaping, keyed by its start pixel
+    drag_target_start = None
+    drag_target_name = None
 
     auto_adjust_controls = []
     filter_dict = dict()
@@ -438,15 +466,17 @@ class BaseImageIF(DataProductIF):
     stream_compression_enabled = False
     stream_compression_ratio = 0.5
 
-    source_status_dict = None
-    source_navpose_topic = None
-    source_navpose_dict = None
+    source_status_dict = dict()
+    sourcepose_topic = None
+    sourcepose_dict = None
 
     image_ns = ''
     depth_map_ns = ''
+    np_depth_map = None
     pointcloud_ns = ''
     
     last_throttled_status_time = 0
+    img_navpose_dict = copy.deepcopy(nepi_nav.BLANK_NAVPOSE_DICT)
     def __init__(self, 
                 name,
                 namespace , 
@@ -475,6 +505,9 @@ class BaseImageIF(DataProductIF):
         ##############################
         self.caps_dict = copy.deepcopy(self.caps_dict)
         self.overlays_dict = copy.deepcopy(self.overlays_dict)
+        self.targets_display_dict = copy.deepcopy(self.targets_display_dict)
+        self.targets_dict = copy.deepcopy(self.targets_dict)
+        self.targets_lock = threading.Lock()
         self.add_pubs_dict = copy.deepcopy(self.add_pubs_dict)
         self.live_adjust_dict = copy.deepcopy(self.live_adjust_dict)
 
@@ -762,6 +795,17 @@ class BaseImageIF(DataProductIF):
                 'namespace': self.namespace,
                 'factory_val': self.overlays_dict
             },
+            'targets_dict': {
+                'name': 'targets_dict',
+                'namespace': self.namespace,
+                'factory_val': self.targets_dict
+            },
+            'targets_display_dict': {
+                'name': 'targets_display_dict',
+                'namespace': self.namespace,
+                'factory_val': self.targets_display_dict
+            },
+            ############################
             'stream_compression_enabled': {
                 'name': 'stream_compression_enabled',
                 'namespace': self.namespace,
@@ -778,6 +822,7 @@ class BaseImageIF(DataProductIF):
                 'factory_val': self.stabilize_enabled and self.caps_dict['has_stabilize']
             },   
 
+          
         }
 
         self.add_params(update_params_dict)
@@ -809,7 +854,21 @@ class BaseImageIF(DataProductIF):
                 'topic': 'status_throttled',
                 'qsize': 1,
                 'latch': False
-            }
+            },
+            'targets_pub': {
+                'msg': Targets,
+                'namespace': self.namespace,
+                'topic': 'targets',
+                'qsize': 1,
+                'latch': False
+            },
+            'targets_status_pub': {
+                'msg': TargetsStatus,
+                'namespace': self.namespace + '/targets',
+                'topic': 'status',
+                'qsize': 1,
+                'latch': False
+            },
         }
 
 
@@ -1011,98 +1070,177 @@ class BaseImageIF(DataProductIF):
             },
 
             #######################################
-            'crosshairs_enable': {
+            'targets_enable': {
                 'msg': Bool,
                 'namespace': self.namespace,
-                'topic': 'crosshairs_enable',
+                'topic': 'targets_enable',
                 'qsize': 5,
-                'callback': self._setrOverlayCrosshairsCb
+                'callback': self._setTargetsEnableCb
             },
-            'crosshairs_size_ratio': {
-                'msg': Float32,
-                'namespace': self.namespace,
-                'topic': 'set_crosshairs_size_ratio',
-                'qsize': 5,
-                'callback': self._setCrosshairsSizeRatioCb
-            },
-            'crosshairs_thickness_ratio': {
-                'msg': Float32,
-                'namespace': self.namespace,
-                'topic': 'set_crosshairs_thickness_ratio',
-                'qsize': 5,
-                'callback': self._setCrosshairsThicknessRatioCb
-            },
-            'crosshairs_text_ratio': {
-                'msg': Float32,
-                'namespace': self.namespace,
-                'topic': 'set_crosshairs_text_ratio',
-                'qsize': 5,
-                'callback': self._setCrosshairsTextRatioCb
-            },
-            'crosshairs_transparency_ratio': {
-                'msg': Float32,
-                'namespace': self.namespace,
-                'topic': 'set_crosshairs_transparency_ratio',
-                'qsize': 5,
-                'callback': self._setCrosshairsTransparencyRatioCb
-            },
-            'crosshairs_color_rgb': {
-                'msg': ColorBGR,
-                'namespace': self.namespace,
-                'topic': 'set_crosshairs_color_rgb',
-                'qsize': 5,
-                'callback': self._setCrosshairsColorRGBCb
-            },
-
-            'overlay_crosshair_names': {
-                'msg': Bool,
-                'namespace': self.namespace,
-                'topic': 'overlay_crosshair_names',
-                'qsize': 5,
-                'callback': self._setrOverlayCrosshairNamesCb
-            },
-            'overlay_crosshair_degrees': {
-                'msg': Bool,
-                'namespace': self.namespace,
-                'topic': 'overlay_crosshair_degrees',
-                'qsize': 5,
-                'callback': self._setrOverlayCrosshairDegreesCb
-            },
-            'overlay_crosshair_text': {
-                'msg': Bool,
-                'namespace': self.namespace,
-                'topic': 'overlay_crosshair_text',
-                'qsize': 5,
-                'callback': self._setrOverlayCrosshairMessagesCb
-            },
-            'click_crosshair_enable': {
-                'msg': Bool,
-                'namespace': self.namespace,
-                'topic': 'click_crosshair_enable',
-                'qsize': 5,
-                'callback': self._clickCrosshairEnableCb
-            },
-            'add_crosshair_degree_offsets': {
-                'msg': ImageCrosshair,
-                'namespace': self.namespace,
-                'topic': 'add_crosshair_degree_offsets',
-                'qsize': 5,
-                'callback': self._addCrosshairDegreesCb
-            },
-            'remove_crosshair': {
+            'set_targets_frame': {
                 'msg': String,
                 'namespace': self.namespace,
-                'topic': 'remove_crosshair',
+                'topic': 'set_targets_frame',
                 'qsize': 5,
-                'callback': self._removeCrosshairCb
+                'callback': self._setTargetsFrameCb
             },
-            'clear_crosshairs': {
+            'set_targets_type': {
+                'msg': String,
+                'namespace': self.namespace,
+                'topic': 'set_targets_type',
+                'qsize': 5,
+                'callback': self._setTargetsTypeCb
+            },
+            'set_targets_size_ratio': {
+                'msg': Float32,
+                'namespace': self.namespace,
+                'topic': 'set_targets_size_ratio',
+                'qsize': 5,
+                'callback': self._setTargetsSizeRatioCb
+            },
+            'set_targets_thickness_ratio': {
+                'msg': Float32,
+                'namespace': self.namespace,
+                'topic': 'set_targets_thickness_ratio',
+                'qsize': 5,
+                'callback': self._setTargetsThicknessRatioCb
+            },
+            'set_targets_text_ratio': {
+                'msg': Float32,
+                'namespace': self.namespace,
+                'topic': 'set_targets_text_ratio',
+                'qsize': 5,
+                'callback': self._setTargetsTextRatioCb
+            },
+            'set_targets_transparency_ratio': {
+                'msg': Float32,
+                'namespace': self.namespace,
+                'topic': 'set_targets_transparency_ratio',
+                'qsize': 5,
+                'callback': self._setTargetsTransparencyRatioCb
+            },
+            'set_targets_color_rgb': {
+                'msg': ColorBGR,
+                'namespace': self.namespace,
+                'topic': 'set_targets_color_rgb',
+                'qsize': 5,
+                'callback': self._setTargetsColorRGBCb
+            },
+
+            'show_targets_name': {
+                'msg': Bool,
+                'namespace': self.namespace,
+                'topic': 'show_targets_name',
+                'qsize': 5,
+                'callback': self._setShowTargetNameCb
+            },
+            'show_targets_frame': {
+                'msg': Bool,
+                'namespace': self.namespace,
+                'topic': 'show_targets_frame',
+                'qsize': 5,
+                'callback': self._setShowTargetFrameCb
+            },
+            'show_targets_pixel': {
+                'msg': Bool,
+                'namespace': self.namespace,
+                'topic': 'show_targets_pixel',
+                'qsize': 5,
+                'callback': self._setShowTargetPixelCb
+            },
+            'show_targets_source': {
+                'msg': Bool,
+                'namespace': self.namespace,
+                'topic': 'show_targets_source',
+                'qsize': 5,
+                'callback': self._setShowTargetSourceCb
+            },
+            'show_targets_system': {
+                'msg': Bool,
+                'namespace': self.namespace,
+                'topic': 'show_targets_system',
+                'qsize': 5,
+                'callback': self._setShowTargetSystemCb
+            },
+            'show_targets_global': {
+                'msg': Bool,
+                'namespace': self.namespace,
+                'topic': 'show_targets_global',
+                'qsize': 5,
+                'callback': self._setShowTargetGlobalCb
+            },
+
+            'show_targets_text': {
+                'msg': Bool,
+                'namespace': self.namespace,
+                'topic': 'show_targets_text',
+                'qsize': 5,
+                'callback': self._setShowTargetTextCb
+            },
+            'click_targets_enable': {
+                'msg': Bool,
+                'namespace': self.namespace,
+                'topic': 'click_targets_enable',
+                'qsize': 5,
+                'callback': self._clickTargetsEnableCb
+            },
+            'drag_targets_enable': {
+                'msg': Bool,
+                'namespace': self.namespace,
+                'topic': 'drag_targets_enable',
+                'qsize': 5,
+                'callback': self._dragTargetsEnableCb
+            },
+            'multi_targets_enable': {
+                'msg': Bool,
+                'namespace': self.namespace,
+                'topic': 'multi_targets_enable',
+                'qsize': 5,
+                'callback': self._setTargetsMultiCb
+            },
+
+    
+            'add_target_degrees': {
+                'msg': ImageTarget,
+                'namespace': self.namespace,
+                'topic': 'add_target_degrees',
+                'qsize': 5,
+                'callback': self._addTargetDegreesCb
+            },
+            'add_target': {
+                'msg': Target,
+                'namespace': self.namespace,
+                'topic': 'add_target',
+                'qsize': 5,
+                'callback': self._addTargetCb
+            },
+         
+
+            'remove_target': {
+                'msg': String,
+                'namespace': self.namespace,
+                'topic': 'remove_target',
+                'qsize': 5,
+                'callback': self._removeTargetCb
+            },
+            'clear_targets': {
                 'msg': Empty,
                 'namespace': self.namespace,
-                'topic': 'clear_crosshairs',
+                'topic': 'clear_targets',
                 'qsize': 5,
-                'callback': self._clearCrosshairsCb
+                'callback': self._clearTargetsCb
             },
+            'clear_targets_type': {
+                'msg': String,
+                'namespace': self.namespace,
+                'topic': 'clear_targets_type',
+                'qsize': 5,
+                'callback': self._clearTargetsTypeCb
+            },
+
+            ############################
+
+
             'set_live_adjust_rotate_ratio': {
                 'namespace': self.namespace,
                 'topic': 'set_live_adjust_rotate_ratio',
@@ -1168,107 +1306,6 @@ class BaseImageIF(DataProductIF):
                 'callback_args': ()
             },
 
-            ############################
-
-            'targets_enable': {
-                'msg': Bool,
-                'namespace': self.namespace,
-                'topic': 'targets_enable',
-                'qsize': 5,
-                'callback': self._setrOverlayTargetsCb
-            },
-            'targets_size_ratio': {
-                'msg': Float32,
-                'namespace': self.namespace,
-                'topic': 'set_targets_size_ratio',
-                'qsize': 5,
-                'callback': self._setTargetsSizeRatioCb
-            },
-            'targets_thickness_ratio': {
-                'msg': Float32,
-                'namespace': self.namespace,
-                'topic': 'set_targets_thickness_ratio',
-                'qsize': 5,
-                'callback': self._setTargetsThicknessRatioCb
-            },
-            'targets_text_ratio': {
-                'msg': Float32,
-                'namespace': self.namespace,
-                'topic': 'set_targets_text_ratio',
-                'qsize': 5,
-                'callback': self._setTargetsTextRatioCb
-            },
-            'targets_transparency_ratio': {
-                'msg': Float32,
-                'namespace': self.namespace,
-                'topic': 'set_targets_transparency_ratio',
-                'qsize': 5,
-                'callback': self._setTargetsTransparencyRatioCb
-            },
-            'targets_color_rgb': {
-                'msg': ColorBGR,
-                'namespace': self.namespace,
-                'topic': 'set_targets_color_rgb',
-                'qsize': 5,
-                'callback': self._setTargetsColorRGBCb
-            },
-
-            'overlay_target_names': {
-                'msg': Bool,
-                'namespace': self.namespace,
-                'topic': 'overlay_target_names',
-                'qsize': 5,
-                'callback': self._setrOverlayTargetNamesCb
-            },
-            'overlay_target_pixels': {
-                'msg': Bool,
-                'namespace': self.namespace,
-                'topic': 'overlay_target_pixels',
-                'qsize': 5,
-                'callback': self._setrOverlayTargetPixelsCb
-            },
-            'overlay_target_degrees': {
-                'msg': Bool,
-                'namespace': self.namespace,
-                'topic': 'overlay_target_degrees',
-                'qsize': 5,
-                'callback': self._setrOverlayTargetDegreesCb
-            },
-            'overlay_target_text': {
-                'msg': Bool,
-                'namespace': self.namespace,
-                'topic': 'overlay_target_text',
-                'qsize': 5,
-                'callback': self._setrOverlayTargetMessagesCb
-            },
-            'click_target_enable': {
-                'msg': Bool,
-                'namespace': self.namespace,
-                'topic': 'click_target_enable',
-                'qsize': 5,
-                'callback': self._clickTargetEnableCb
-            },
-            'add_target_degree_offsets': {
-                'msg': ImageTarget,
-                'namespace': self.namespace,
-                'topic': 'add_target_degree_offsets',
-                'qsize': 5,
-                'callback': self._addTargetDegreesCb
-            },
-            'remove_target': {
-                'msg': String,
-                'namespace': self.namespace,
-                'topic': 'remove_target',
-                'qsize': 5,
-                'callback': self._removeTargetCb
-            },
-            'clear_targets': {
-                'msg': Empty,
-                'namespace': self.namespace,
-                'topic': 'clear_targets',
-                'qsize': 5,
-                'callback': self._clearTargetsCb
-            },
 
             ####################################
             'set_aspect_adjust_enable': {
@@ -1495,175 +1532,29 @@ class BaseImageIF(DataProductIF):
                 'callback': self._clearOverlayListCb
             },
             #############################
-            'all_crosshairs_enable': {
-                'msg': Bool,
-                'namespace': self.all_namespace,
-                'topic': 'crosshairs_enable',
-                'qsize': 5,
-                'callback': self._setrOverlayCrosshairsCb
-            },
-            'all_crosshairs_size_ratio': {
-                'msg': Float32,
-                'namespace': self.all_namespace,
-                'topic': 'set_crosshairs_size_ratio',
-                'qsize': 5,
-                'callback': self._setCrosshairsSizeRatioCb
-            },
-            'all_crosshairs_thickness_ratio': {
-                'msg': Float32,
-                'namespace': self.all_namespace,
-                'topic': 'set_crosshairs_thickness_ratio',
-                'qsize': 5,
-                'callback': self._setCrosshairsThicknessRatioCb
-            },
-            'all_crosshairs_text_ratio': {
-                'msg': Float32,
-                'namespace': self.all_namespace,
-                'topic': 'set_crosshairs_text_ratio',
-                'qsize': 5,
-                'callback': self._setCrosshairsTextRatioCb
-            },
-            'all_crosshairs_transparency_ratio': {
-                'msg': Float32,
-                'namespace': self.all_namespace,
-                'topic': 'set_crosshairs_transparency_ratio',
-                'qsize': 5,
-                'callback': self._setCrosshairsTransparencyRatioCb
-            },
-            'all_crosshairs_color_rgb': {
-                'msg': ColorBGR,
-                'namespace': self.all_namespace,
-                'topic': 'set_crosshairs_color_rgb',
-                'qsize': 5,
-                'callback': self._setCrosshairsColorRGBCb
-            },
-            'all_overlay_crosshair_names': {
-                'msg': Bool,
-                'namespace': self.all_namespace,
-                'topic': 'overlay_crosshair_names',
-                'qsize': 5,
-                'callback': self._setrOverlayCrosshairNamesCb
-            },
-            'all_overlay_crosshair_degrees': {
-                'msg': Bool,
-                'namespace': self.all_namespace,
-                'topic': 'overlay_crosshair_degrees',
-                'qsize': 5,
-                'callback': self._setrOverlayCrosshairDegreesCb
-            },
-            'all_overlay_crosshair_text': {
-                'msg': Bool,
-                'namespace': self.all_namespace,
-                'topic': 'overlay_crosshair_text',
-                'qsize': 5,
-                'callback': self._setrOverlayCrosshairMessagesCb
-            },
-            'all_click_crosshair_enable': {
-                'msg': Bool,
-                'namespace': self.all_namespace,
-                'topic': 'click_crosshair_enable',
-                'qsize': 5,
-                'callback': self._clickCrosshairEnableCb
-            },
-            'all_add_crosshair_degree_offsets': {
-                'msg': ImageCrosshair,
-                'namespace': self.all_namespace,
-                'topic': 'add_crosshair_degree_offsets',
-                'qsize': 5,
-                'callback': self._addCrosshairDegreesCb
-            },
-            'all_remove_crosshair': {
-                'msg': String,
-                'namespace': self.all_namespace,
-                'topic': 'remove_crosshair',
-                'qsize': 5,
-                'callback': self._removeCrosshairCb
-            },
-            'all_clear_crosshairs': {
-                'msg': Empty,
-                'namespace': self.all_namespace,
-                'topic': 'clear_crosshairs',
-                'qsize': 5,
-                'callback': self._clearCrosshairsCb
-            },
-            #############################
             'all_targets_enable': {
                 'msg': Bool,
                 'namespace': self.all_namespace,
                 'topic': 'targets_enable',
                 'qsize': 5,
-                'callback': self._setrOverlayTargetsCb
+                'callback': self._setTargetsEnableCb
             },
-            'all_targets_size_ratio': {
-                'msg': Float32,
-                'namespace': self.all_namespace,
-                'topic': 'set_targets_size_ratio',
-                'qsize': 5,
-                'callback': self._setTargetsSizeRatioCb
-            },
-            'all_targets_thickness_ratio': {
-                'msg': Float32,
-                'namespace': self.all_namespace,
-                'topic': 'set_targets_thickness_ratio',
-                'qsize': 5,
-                'callback': self._setTargetsThicknessRatioCb
-            },
-            'all_targets_text_ratio': {
-                'msg': Float32,
-                'namespace': self.all_namespace,
-                'topic': 'set_targets_text_ratio',
-                'qsize': 5,
-                'callback': self._setTargetsTextRatioCb
-            },
-            'all_targets_transparency_ratio': {
-                'msg': Float32,
-                'namespace': self.all_namespace,
-                'topic': 'set_targets_transparency_ratio',
-                'qsize': 5,
-                'callback': self._setTargetsTransparencyRatioCb
-            },
-            'all_targets_color_rgb': {
-                'msg': ColorBGR,
-                'namespace': self.all_namespace,
-                'topic': 'set_targets_color_rgb',
-                'qsize': 5,
-                'callback': self._setTargetsColorRGBCb
-            },
-            'all_overlay_target_names': {
-                'msg': Bool,
-                'namespace': self.all_namespace,
-                'topic': 'overlay_target_names',
-                'qsize': 5,
-                'callback': self._setrOverlayTargetNamesCb
-            },
-            'all_overlay_target_degrees': {
-                'msg': Bool,
-                'namespace': self.all_namespace,
-                'topic': 'overlay_target_degrees',
-                'qsize': 5,
-                'callback': self._setrOverlayTargetDegreesCb
-            },
-            'all_overlay_target_text': {
-                'msg': Bool,
-                'namespace': self.all_namespace,
-                'topic': 'overlay_target_text',
-                'qsize': 5,
-                'callback': self._setrOverlayTargetMessagesCb
-            },
-            'all_click_target_enable': {
-                'msg': Bool,
-                'namespace': self.all_namespace,
-                'topic': 'click_target_enable',
-                'qsize': 5,
-                'callback': self._clickTargetEnableCb
-            },
-            'all_add_target_degree_offsets': {
+
+            'all_add_target_degrees': {
                 'msg': ImageTarget,
                 'namespace': self.all_namespace,
-                'topic': 'add_target_degree_offsets',
+                'topic': 'add_target_degrees',
                 'qsize': 5,
                 'callback': self._addTargetDegreesCb
             },
+            'all_add_target': {
+                'msg': Target,
+                'namespace': self.all_namespace,
+                'topic': 'add_target',
+                'qsize': 5,
+                'callback': self._addTargetCb
+            },
+
             'all_remove_target': {
                 'msg': String,
                 'namespace': self.all_namespace,
@@ -1678,6 +1569,7 @@ class BaseImageIF(DataProductIF):
                 'qsize': 5,
                 'callback': self._clearTargetsCb
             },
+          
 
             ####################################
             'all_set_stream_compression_enable': {
@@ -2175,19 +2067,19 @@ class BaseImageIF(DataProductIF):
             self.status_msg.stabilize_enabled = self.stabilize_enabled and self.caps_dict['has_stabilize']
         self.status_msg.stabilize_rotate_deg = self.stabilize_rotate_deg  
 
-        source_navpose_dict = self.source_navpose_dict
-        if self.callback_dict['get_source_navpose_callback'] is not None and source_navpose_dict is None:
+        sourcepose_dict = self.sourcepose_dict
+        if self.callback_dict['get_sourcepose_callback'] is not None and sourcepose_dict is None:
                 try:
-                    source_navpose_dict = self.callback_dict['get_source_navpose_callback']()
+                    sourcepose_dict = self.callback_dict['get_sourcepose_callback']()
                 except Exception as e:
-                    self.msg_if.pub_debug("Failed to get_source_navpose_callback: " + str(e) , throttle_s = 5)
-        if source_navpose_dict is not None:
-            navpose_dict = source_navpose_dict
+                    self.msg_if.pub_debug("Failed to get_sourcepose_callback: " + str(e) , throttle_s = 5)
+        if sourcepose_dict is not None:
+            navpose_dict = sourcepose_dict
             status_msg.navpose_msg = nepi_nav.convert_navpose_dict2msg(navpose_dict)
         else:
             status_msg.navpose_msg = self.get_navpose_msg()
-        if self.source_navpose_topic is not None:
-            status_msg.navpose_topic = self.source_navpose_topic
+        if self.sourcepose_topic is not None:
+            status_msg.navpose_topic = self.sourcepose_topic
             
 
         start_range_ratio = self.controls_dict['start_range_ratio']
@@ -2199,6 +2091,7 @@ class BaseImageIF(DataProductIF):
         status_msg.image_topic = self.image_ns
         status_msg.depth_map_topic = self.depth_map_ns
         status_msg.pointcloud_topic = self.pointcloud_ns
+        status_msg.image_targets_topic = nepi_sdk.create_namespace(self.namespace, 'targets')
 
         status_msg.min_range_m = self.min_range_m
         status_msg.max_range_m = self.max_range_m
@@ -2213,11 +2106,11 @@ class BaseImageIF(DataProductIF):
 
         status_msg.width_px = self.width_proc
         status_msg.height_px = self.height_proc
+        status_msg.x_center_px = int(self.width_proc / 2)
+        status_msg.y_center_px = int(self.height_proc / 2)
         res_str = str(self.width_proc) + ":" + str(self.height_proc)
         status_msg.resolution_current = res_str
 
-        status_msg.width_deg = self.get_width_deg_current()
-        status_msg.height_deg = self.get_height_deg_current()
 
 
 
@@ -2259,8 +2152,8 @@ class BaseImageIF(DataProductIF):
 
         status_msg.zoom_ratio = self.zoom_ratio
         if self.zoom_ratio > 0.01:
-            self.click_crosshair_enabled = False
-            self.click_target_enabled = False
+            self.click_targets_enabled = False
+            self.drag_targets_enabled = False
         status_msg.pan_x_ratio = self.x_ratio
         status_msg.pan_y_ratio = self.y_ratio
         status_msg.window_x_ratios.start_range = self.controls_dict['window_ratios'][0]
@@ -2356,99 +2249,33 @@ class BaseImageIF(DataProductIF):
             status_msg.base_overlay_text_list = self.overlays_dict['init_overlay_text_list']
             status_msg.add_overlay_text_list = self.overlays_dict['add_overlay_text_list']
 
-
-            ################
-            crosshairs_dict = self.overlays_dict['crosshairs_dict']
-            #self.msg_if.pub_debug("Publishing crosshairs_dict: " + str(crosshairs_dict) )
-            crosshairs_msg_list = []
-            for crosshair_name in crosshairs_dict.keys():
-                crosshair_msg = ImageCrosshair()
-                crosshair_msg.name = crosshair_name
-                crosshair_dict = crosshairs_dict[crosshair_name]
-                try:
-
-                    crosshair_msg.x_pixel = crosshair_dict.get('x_pixel',0)
-                    crosshair_msg.x_offset_deg = crosshair_dict.get('x_offset_deg',0)
-
-                    crosshair_msg.y_pixel = crosshair_dict.get('y_pixel',0)
-                    crosshair_msg.y_offset_deg = crosshair_dict.get('y_offset_deg',0)
-
-                   
-                    crosshair_msg.r = crosshair_dict['color_rgb'][0]
-                    crosshair_msg.g = crosshair_dict['color_rgb'][1]
-                    crosshair_msg.b = crosshair_dict['color_rgb'][2]
-
-                    crosshair_msg.rotate_deg = crosshair_dict['rotate_deg']
-
-                    crosshair_msg.msg_str = str(crosshair_dict['msg_str'])
-                    crosshairs_msg_list.append(crosshair_msg)
-                except:
-                    pass
-                    
-
-            status_msg.crosshairs_enabled = self.overlays_dict['crosshairs_enabled']
-            status_msg.click_crosshair_enabled = self.click_crosshair_enabled
-            status_msg.crosshairs_size_ratio = self.overlays_dict['crosshairs_size_ratio']
-            status_msg.crosshairs_thickness_ratio = self.overlays_dict['crosshairs_thickness_ratio']
-            status_msg.crosshairs_text_ratio = self.overlays_dict['crosshairs_text_ratio']
-            status_msg.crosshairs_transparency_ratio = self.overlays_dict['crosshairs_transparency_ratio']
-            crosshairs_color_rgb = self.overlays_dict['crosshairs_color_rgb']
-            status_msg.crosshairs_color_r = crosshairs_color_rgb[0]
-            status_msg.crosshairs_color_g = crosshairs_color_rgb[1]
-            status_msg.crosshairs_color_b = crosshairs_color_rgb[2]
-            status_msg.overlay_crosshair_names = self.overlays_dict['overlay_crosshair_names']
-            status_msg.overlay_crosshair_pixels = self.overlays_dict['overlay_crosshair_pixels']
-            status_msg.overlay_crosshair_degrees = self.overlays_dict['overlay_crosshair_degrees']
-            status_msg.overlay_crosshair_text = self.overlays_dict['overlay_crosshair_text']
-            status_msg.num_crosshairs = len(list(crosshairs_dict.keys()))
-            status_msg.crosshairs = crosshairs_msg_list
-
-
-            ################
-            targets_dict = self.overlays_dict['targets_dict']
-            #self.msg_if.pub_debug("Publishing targets_dict: " + str(targets_dict) )
-            targets_msg_list = []
-            for target_name in targets_dict.keys():
-                target_msg = ImageTarget()
-                target_msg.name = target_name
-                target_dict = targets_dict[target_name]
-                try:
-
-                    target_msg.x_pixel = target_dict.get('x_pixel',0)
-                    target_msg.x_offset_deg = target_dict.get('x_offset_deg',0)
-
-                    target_msg.y_pixel = target_dict.get('y_pixel',0)
-                    target_msg.y_offset_deg = target_dict.get('y_offset_deg',0)
-
-                    target_msg.r = target_dict['color_rgb'][0]
-                    target_msg.g = target_dict['color_rgb'][1]
-                    target_msg.b = target_dict['color_rgb'][2]
-
-                    target_msg.rotate_deg = target_dict['rotate_deg']
-
-
-                    target_msg.msg_str = str(target_dict['msg_str'])
-                    targets_msg_list.append(target_msg)
-                except:
-                    pass
-                    
-
-            status_msg.targets_enabled = self.overlays_dict['targets_enabled']
-            status_msg.click_target_enabled = self.click_target_enabled
-            status_msg.targets_size_ratio = self.overlays_dict['targets_size_ratio']
-            status_msg.targets_thickness_ratio = self.overlays_dict['targets_thickness_ratio']
-            status_msg.targets_text_ratio = self.overlays_dict['targets_text_ratio']
-            status_msg.targets_transparency_ratio = self.overlays_dict['targets_transparency_ratio']
-            targets_color_rgb = self.overlays_dict['targets_color_rgb']
-            status_msg.targets_color_r = targets_color_rgb[0]
-            status_msg.targets_color_g = targets_color_rgb[1]
-            status_msg.targets_color_b = targets_color_rgb[2]
-            status_msg.overlay_target_names = self.overlays_dict['overlay_target_names']
-            status_msg.overlay_target_pixels = self.overlays_dict['overlay_target_pixels']
-            status_msg.overlay_target_degrees = self.overlays_dict['overlay_target_degrees']
-            status_msg.overlay_target_text = self.overlays_dict['overlay_target_text']
-            status_msg.num_targets = len(list(targets_dict.keys()))
-            status_msg.targets = targets_msg_list
+            # The display settings reported are the selected style's, the ones the targets display controls change
+            targets_display_dict = copy.deepcopy(self.targets_display_dict)
+            targets_display_type = targets_display_dict['targets_display_type']
+            style_dict = targets_display_dict['styles_dict'][targets_display_type]
+            status_msg.targets_enabled = targets_display_dict['targets_enabled']
+            status_msg.click_targets_enabled = self.click_targets_enabled
+            status_msg.drag_targets_enabled = self.drag_targets_enabled
+            status_msg.multi_targets_enabled = targets_display_dict['multi_targets_enabled']
+            status_msg.targets_frames = self.targets_frames
+            status_msg.targets_frame = targets_display_dict['targets_frame']
+            status_msg.targets_display_types = self.targets_display_types
+            status_msg.targets_display_type = targets_display_type
+            status_msg.targets_size_ratio = style_dict['display_size_ratio']
+            status_msg.targets_thickness_ratio = style_dict['display_thickness_ratio']
+            status_msg.targets_text_ratio = style_dict['display_text_ratio']
+            status_msg.targets_transparency_ratio = style_dict['display_transparency_ratio']
+            targets_color_rgb = style_dict['display_color_rgb']
+            status_msg.targets_color_r = int(targets_color_rgb[0])
+            status_msg.targets_color_g = int(targets_color_rgb[1])
+            status_msg.targets_color_b = int(targets_color_rgb[2])
+            status_msg.show_targets_name = style_dict['show_name']
+            status_msg.show_targets_frame = style_dict['show_frame']
+            status_msg.show_targets_pixel = style_dict['show_pixel']
+            status_msg.show_targets_source_nav = style_dict['show_source']
+            status_msg.show_targets_system_nav = style_dict['show_system']
+            status_msg.show_targets_global_nav = style_dict['show_global']
+            status_msg.show_targets_text = style_dict['show_text']
 
 
         status_msg.stream_compression_enabled  = self.stream_compression_enabled
@@ -2525,7 +2352,7 @@ class BaseImageIF(DataProductIF):
 
 
 
-
+            self.stabilize_enabled = self.node_if.get_param(self.node_if_prefix +  'stabilize_enabled',False)
             self.live_adjust_enabled  = self.node_if.get_param(self.node_if_prefix +  'live_adjust_enabled',False)
             self.live_adjust_dict['live_adjust_enabled'] = self.live_adjust_enabled
 
@@ -2545,40 +2372,27 @@ class BaseImageIF(DataProductIF):
                 self.filter_dict = dict()
 
             overlays_dict = self.node_if.get_param(self.node_if_prefix +  'overlays_dict', None)
+
             if overlays_dict is not None:
+                for key in self.overlays_dict.keys():
+                    if key in overlays_dict.keys():
+                        self.overlays_dict[key] = overlays_dict[key]
 
-                crosshairs_dict = dict()
-                if 'crosshairs_dict' in overlays_dict.keys():
-                    for name in overlays_dict['crosshairs_dict'].keys():
-                        if name != 'click':
-                            try:
-                                crosshair_dict = overlays_dict['crosshairs_dict'][name]
-                                for key in self.BLANK_CROSSHAIR_DICT.keys():
-                                    if key not in crosshair_dict.keys():
-                                        crosshair_dict[key] = self.BLANK_CROSSHAIR_DICT[key]
-                                crosshairs_dict[name] = crosshair_dict
-                            except:
-                                pass
-                overlays_dict['crosshairs_dict'] = crosshairs_dict
+            targets_dict = self.node_if.get_param(self.node_if_prefix +  'targets_dict', None)
+            loaded_targets_dict = dict()
+            if targets_dict is not None:
+                for name in targets_dict.keys():
+                    try:
+                        target_dict = copy.deepcopy(nepi_targets.BLANK_TARGET_DICT)
+                        target_dict.update(targets_dict[name])
+                        loaded_targets_dict[name] = target_dict
+                    except Exception as e:
+                        self.msg_if.pub_warn("Failed to load saved target " + str(name) + ": " + str(e))
+            with self.targets_lock:
+                self.targets_dict = loaded_targets_dict
 
-                targets_dict = dict()
-                if 'targets_dict' in overlays_dict.keys():
-                    for name in overlays_dict['targets_dict'].keys():
-                        if name != 'click':
-                            try:
-                                target_dict = overlays_dict['targets_dict'][name]
-                                for key in self.BLANK_TARGET_DICT.keys():
-                                    if key not in target_dict.keys():
-                                        target_dict[key] = self.BLANK_TARGET_DICT[key]
-                                targets_dict[name] = target_dict
-                            except:
-                                pass
-                overlays_dict['targets_dict'] = targets_dict
-
-                if overlays_dict is not None:
-                    for key in self.overlays_dict.keys():
-                        if key in overlays_dict.keys():
-                            self.overlays_dict[key] = overlays_dict[key]
+            targets_display_dict = self.node_if.get_param(self.node_if_prefix +  'targets_display_dict', None)
+            self.targets_display_dict = self._mergeTargetsDisplayDict(targets_display_dict)
 
         if do_updates == True:
             pass
@@ -2942,7 +2756,7 @@ class BaseImageIF(DataProductIF):
                         pub_twice = False,
                         add_pubs = [],
                         source_status_dict = None,
-                        source_navpose_dict = None,
+                        sourcepose_dict = None,
                         pre_process_callback = None,
                         post_process_callback = None
                         ):
@@ -3002,31 +2816,32 @@ class BaseImageIF(DataProductIF):
                     source_status_dict = self.callback_dict['get_source_status_callback']()
                 except Exception as e:
                     self.msg_if.pub_debug("Failed to get_source_status_callback: " + str(e) , throttle_s = 5)
+
         self.source_status_dict = source_status_dict
-        if source_status_dict is None:
-            source_status_dict = dict()
-        self.source_status_dict = source_status_dict
-        width_deg = source_status_dict.get('width_deg', width_deg)
-        height_deg = source_status_dict.get('height_deg', height_deg)
+        if self.source_status_dict is None:
+            self.source_status_dict = dict()
+        width_deg = self.source_status_dict.get('width_deg', width_deg)
+        height_deg = self.source_status_dict.get('height_deg', height_deg)
         if width_deg is not None and height_deg is not None:
             self.set_width_deg(width_deg)
             self.set_height_deg(height_deg)
         #self.msg_if.pub_warn("Got Updated width deg", data = [self.width_org,self.width_proc,self.width_deg], throttle_s = 5.0)
-        self.source_navpose_topic = source_status_dict.get('navpose_topic', None)
-        if source_navpose_dict is None:
-            source_navpose_dict = source_status_dict.get('navpose_msg', None)
+        self.sourcepose_topic = self.source_status_dict.get('navpose_topic', None)
+        if sourcepose_dict is None:
+            sourcepose_dict = self.source_status_dict.get('navpose_msg', None)
             
-        if self.callback_dict.get('get_source_navpose_callback', None) is not None and  source_navpose_dict is None:
+        if self.callback_dict.get('get_sourcepose_callback', None) is not None and  sourcepose_dict is None:
                 try:
-                    source_navpose_dict = self.callback_dict['get_source_navpose_callback']()
+                    sourcepose_dict = self.callback_dict['get_sourcepose_callback']()
                 except Exception as e:
-                    self.msg_if.pub_debug("Failed to get_source_navpose_callback: " + str(e) , throttle_s = 5)
-        if source_navpose_dict is not None:
-            self.source_navpose_dict = source_navpose_dict
-            navpose_dict = source_navpose_dict
+                    self.msg_if.pub_debug("Failed to get_sourcepose_callback: " + str(e) , throttle_s = 5)
+        if sourcepose_dict is not None:
+            self.sourcepose_dict = sourcepose_dict
+            navpose_dict = sourcepose_dict
         else:
             navpose_dict = self.get_navpose_dict()
-
+        navpose_msg = nepi_nav.convert_navpose_dict2msg(navpose_dict)
+        self.img_navpose_dict = copy.deepcopy(navpose_dict)
 
         if self.publishing == False:
             self.publishing = True
@@ -3049,7 +2864,7 @@ class BaseImageIF(DataProductIF):
 
                 #self.msg_if.pub_debug("Got timestamp: " + str(timestamp) )
                 if timestamp == None:
-                    timestamp = source_status_dict.get('timestamp',nepi_utils.get_time())
+                    timestamp = self.source_status_dict.get('timestamp',nepi_utils.get_time())
                 else:
                     timestamp = nepi_sdk.sec_from_timestamp(timestamp)
                 #self.msg_if.pub_debug("Using timestamp: " + str(timestamp) )
@@ -3072,6 +2887,34 @@ class BaseImageIF(DataProductIF):
                     self._updateRangesM(0,1)
 
 
+                ########################################
+                # Process Targets
+                # Update each target's frames from its lock frame on the unrotated source image
+                if cv2_img is not None:
+                    [height,width] = cv2_img.shape[0:2]
+                    if height > 5 and width > 5:
+                        with self.targets_lock:
+                            targets_dict = dict(self.targets_dict)
+                        if len(targets_dict) > 0:
+                            np_depth_map = copy.deepcopy(self.np_depth_map)
+                            targets_img_status_dict = self._getTargetsImgStatusDict(width, height)
+                            for target_name, stored_target_dict in targets_dict.items():
+                                try:
+                                    target_dict = nepi_targets.update_target_dict(target_dict = copy.deepcopy(stored_target_dict),
+                                                                                source_navpose_dict = navpose_dict,
+                                                                                cv2_img = cv2_img,
+                                                                                cv2_img_status = targets_img_status_dict,
+                                                                                np_depth_map = np_depth_map,
+                                                                                timestamp = timestamp)
+                                except Exception as e:
+                                    self.msg_if.pub_warn("Failed to update target " + str(target_name) + ": " + str(e), throttle_s = 5)
+                                    continue
+                                with self.targets_lock:
+                                    # Skip a target removed or replaced while this one was updating
+                                    if self.targets_dict.get(target_name, None) is stored_target_dict:
+                                        self.targets_dict[target_name] = target_dict
+
+
 
                 ########
                 if self.callback_dict.get('pre_process_callback', None) is not None and  pre_process_callback is None:
@@ -3091,11 +2934,11 @@ class BaseImageIF(DataProductIF):
 
                 ########
                 if cv2_img is not None:
-                    is_stabilized = source_status_dict.get('stabilize_enabled', False)
+                    is_stabilized = self.source_status_dict.get('stabilize_enabled', False)
                     if is_stabilized == True:
                         self.stabilize_disabled = True
                         self.stabilize_enabled = True
-                        self.stabilize_rotate_deg = source_status_dict.get('stabilize_rotate_deg', 0)
+                        self.stabilize_rotate_deg = self.source_status_dict.get('stabilize_rotate_deg', 0)
                     else:
                         cv2_img = self._stabilizeAdjust(cv2_img, navpose_dict)          
                         self.stabilize_disabled = False
@@ -3106,232 +2949,33 @@ class BaseImageIF(DataProductIF):
                     cv2_img = self._liveAdjust(cv2_img) 
                     
 
-
+                cv2_img_status = nepi_sdk.convert_msg2dict(self.update_status_msg(self.status_msg))
                 ###########
                 if self.callback_dict.get('post_process_callback', None) is not None and  post_process_callback is None:
                         post_process_callback = self.callback_dict['post_process_callback']
                 if post_process_callback is not None and cv2_img is not None:
                     try:
-                        cv2_img_status = nepi_sdk.convert_msg2dict(self.status_msg)
+
                         cv2_img = post_process_callback(cv2_img, cv2_img_status, navpose_dict)
                     except Exception as e:
                         self.msg_if.pub_debug("Failed to post_process_callback: " + str(e) , throttle_s = 5)
                 ########################################
                 if cv2_img is not None:
                     [height,width] = cv2_img.shape[0:2]
-                    
+
                     if height > 5 and width > 5:
-                        width_deg = self.get_width_deg_adj()
-                        height_deg = self.get_height_deg_adj()
-                        ######################             
-                        crosshairs_dict = self.overlays_dict['crosshairs_dict']
-                        crosshair_len = len(list(crosshairs_dict.keys()))
-                        crosshairs_enabled = self.overlays_dict['crosshairs_enabled']
-                        overlay_crosshair_names = self.overlays_dict['overlay_crosshair_names']
-                        overlay_crosshair_pixels = self.overlays_dict['overlay_crosshair_pixels']
-                        overlay_crosshair_degrees = self.overlays_dict['overlay_crosshair_degrees']
-                        overlay_crosshair_text = self.overlays_dict['overlay_crosshair_text']
-                        if crosshair_len > 0 and crosshairs_enabled == True:
-                            #self.msg_if.pub_debug("Rendering image overlays: " + str(self.overlays_dict)  , throttle_s = 5)
-                            for crosshair_name in crosshairs_dict.keys():
-                                crosshair_dict = crosshairs_dict[crosshair_name]
-                                #self.msg_if.pub_debug("Rendering image with crosshair_dict: " + str(crosshair_dict)  , throttle_s = 5)
-        
-
-
-                                x_offset_deg = round(crosshair_dict['x_offset_deg'] + 0.02, 1)
-                                x_ratio = ((self.width_deg/2) - x_offset_deg)/self.width_deg
-                                x_pixel = int((width/2) + ((x_ratio - 0.5) * width))
-
-                                y_offset_deg = round(crosshair_dict['y_offset_deg'] + 0.02, 1)
-                                y_ratio = ((self.height_deg/2) + y_offset_deg)/self.height_deg
-                                y_pixel = int((height/2) + ((y_ratio - 0.5) * height))
-
-                               
-                                pixel_adj = copy.deepcopy([x_pixel,y_pixel])
-                                x_pixel_offset_adj = x_pixel
-                                y_pixel_offset_adj = y_pixel
-                                x_ratio_adj = copy.deepcopy(x_ratio)
-                                y_ratio_adj = copy.deepcopy(y_ratio)
-
-
-
-                                r_deg = 0
-                                x_deg = 0
-                                y_deg = 0
-                                if self.live_adjust_dict['live_adjust_enabled'] == True:
-                                    r_deg = self.live_adjust_dict['live_adjust_rotate_deg']
-                                    x_deg = self.live_adjust_dict['live_adjust_x_deg']
-                                    y_deg = self.live_adjust_dict['live_adjust_y_deg']
-                                if self.stabilize_enabled == True and self.caps_dict['has_stabilize']:
-                                    r_deg = r_deg + self.stabilize_rotate_deg
-                                if r_deg != 0 or x_deg != 0 or y_deg != 0:
-                                    x_ratio_adj = x_ratio_adj - (width / 2) * ( x_deg / (max(width_deg, 1) / 2)) / width
-                                    y_ratio_adj = y_ratio_adj - (height / 2) * (y_deg / (max(height_deg, 1) / 2)) / height
-                                    deg_adj =  r_deg
-                                    x_pixel_offset_adj =  (x_ratio_adj * width) - (width / 2) 
-                                    y_pixel_offset_adj =  (y_ratio_adj * height) - (height / 2)
-                                    [x_pixel_offset_adj,y_pixel_offset_adj] = nepi_utils.rotate_point(x_pixel_offset_adj,y_pixel_offset_adj,deg_adj)
-                                    x_pixel_offset_adj = int(x_pixel_offset_adj)
-                                    y_pixel_offset_adj = int(y_pixel_offset_adj)
-                                    x_ratio_adj = (x_pixel_offset_adj + (width / 2)) / width
-                                    y_ratio_adj= (y_pixel_offset_adj + (height / 2)) / height
-                                    pixel_adj = [int(x_ratio_adj * width), int(y_ratio_adj * height)]
-                                [x_pixel,y_pixel] = pixel_adj  
-
-                                if x_pixel < 0:
-                                    x_pixel = 0
-                                if x_pixel > width:
-                                    x_pixel = width
-
-                                if y_pixel < 0:
-                                    y_pixel = 0
-                                if y_pixel > height:
-                                    y_pixel = height
-
+                        ######################
+                        # Render Targets
+                        if self.targets_display_dict['targets_enabled'] == True:
+                            with self.targets_lock:
+                                targets_dict = dict(self.targets_dict)
+                            for target_name, target_dict in targets_dict.items():
                                 try:
-                                    self.crosshairs_dict[crosshair_name]['x_pixel'] = x_pixel
-                                    self.crosshairs_dict[crosshair_name]['y_pixel'] = y_pixel
-                                except:
-                                    pass
-                                # self.msg_if.pub_warn("##############", throttle_s = 5)
-                                # self.msg_if.pub_warn("Using Pixel Width Height: " + str([width, height]), throttle_s = 5)
-                                # self.msg_if.pub_warn("Using Deg Width Height: " + str([width_deg, height_deg]), throttle_s = 5)
-                                
-                                # self.msg_if.pub_warn("Pixel Ratios: " + str([x_ratio,y_ratio]), throttle_s = 5)
-                                # self.msg_if.pub_warn("Pixels Offset_Adj: " + str([x_pixel_offset_adj,y_pixel_offset_adj]), throttle_s = 5)
-                                # self.msg_if.pub_warn("Pixel Ratios Adj: " + str([x_ratio_adj,y_ratio_adj]), throttle_s = 5)
-                                # self.msg_if.pub_warn("Pixel Adj: " + str([x_pixel,y_pixel]), throttle_s = 5)
- 
+                                    cv2_img = self._renderTarget(cv2_img, self._getTargetDisplayDict(target_dict))
+                                except Exception as e:
+                                    self.msg_if.pub_warn("Failed to render target " + str(target_name) + ": " + str(e), throttle_s = 5)
 
-
-                                crosshair_rbg = crosshair_dict['color_rgb']
-                                crosshair_deg = crosshair_dict['rotate_deg']
-                                crosshair_msg = crosshair_dict['msg_str']
-
-                                overlay_text = []
-                                if overlay_crosshair_names == True:
-                                    overlay_text.append(crosshair_name)
-                                if overlay_crosshair_pixels == True:
-                                    overlay_text.append(str(x_pixel) + ',' + str(y_pixel))
-                                if overlay_crosshair_degrees == True:
-                                    overlay_text.append(str(round(x_offset_deg,0)) + ',' + str(round(y_offset_deg,0)))
-                                if overlay_crosshair_text == True and len(crosshair_msg) > 0:
-                                    overlay_text.append(str(crosshair_msg))
-
-                                crosshairs_size_ratio = self.overlays_dict['crosshairs_size_ratio']
-                                crosshairs_thickness_ratio = self.overlays_dict['crosshairs_thickness_ratio']
-                                crosshairs_text_ratio = self.overlays_dict['crosshairs_text_ratio']
-                                #self.msg_if.pub_debug("Rendering image crosshair: " + str([x_pixel,y_pixel])  , throttle_s = 5)
-                                cv2_img = nepi_img.overlay_crosshair(cv2_img, 
-                                                        x_px = x_pixel , y_px = y_pixel, 
-                                                        color_rgb = crosshair_rbg, 
-                                                        rotate_deg = crosshair_deg,
-                                                        size_ratio =  crosshairs_size_ratio,
-                                                        thickness_ratio = crosshairs_thickness_ratio,
-                                                        text_list = overlay_text,
-                                                        text_ratio = crosshairs_text_ratio)
-
-
-                        ######################             
-                        targets_dict = self.overlays_dict['targets_dict']
-                        target_len = len(list(targets_dict.keys()))
-                        targets_enabled = self.overlays_dict['targets_enabled']
-                        overlay_target_names = self.overlays_dict['overlay_target_names']
-                        overlay_target_pixels = self.overlays_dict['overlay_target_pixels']
-                        overlay_target_degrees = self.overlays_dict['overlay_target_degrees']
-                        overlay_target_text = self.overlays_dict['overlay_target_text']
-                        if target_len > 0 and targets_enabled == True:
-                            
-                            for target_name in targets_dict.keys():
-                                target_dict = targets_dict[target_name]
-                                #self.msg_if.pub_warn("Rendering image with target_dict: " + str(target_dict)  , throttle_s = 5)
-
-                                x_offset_deg = round(target_dict['x_offset_deg'] + 0.02, 1)
-                                x_ratio = ((self.width_deg/2) - x_offset_deg)/self.width_deg
-                                x_pixel = int((width/2) + ((x_ratio - 0.5) * width))
-
-                                y_offset_deg = round(target_dict['y_offset_deg'] + 0.02, 1)
-                                y_ratio = ((self.height_deg/2) + y_offset_deg)/self.height_deg
-                                y_pixel = int((height/2) + ((y_ratio - 0.5) * height))
-
-                               
-                                pixel_adj = copy.deepcopy([x_pixel,y_pixel])
-                                x_pixel_offset_adj = x_pixel
-                                y_pixel_offset_adj = y_pixel
-                                x_ratio_adj = copy.deepcopy(x_ratio)
-                                y_ratio_adj = copy.deepcopy(y_ratio)
-
-
-
-                                r_deg = 0
-                                x_deg = 0
-                                y_deg = 0
-                                if self.live_adjust_dict['live_adjust_enabled'] == True:
-                                    r_deg = self.live_adjust_dict['live_adjust_rotate_deg']
-                                    x_deg = self.live_adjust_dict['live_adjust_x_deg']
-                                    y_deg = self.live_adjust_dict['live_adjust_y_deg']
-                                if self.stabilize_enabled == True and self.caps_dict['has_stabilize']:
-                                    r_deg = r_deg + self.stabilize_rotate_deg
-                                if r_deg != 0 or x_deg != 0 or y_deg != 0:
-                                    x_ratio_adj = x_ratio_adj - (width / 2) * ( x_deg / (max(width_deg, 1) / 2)) / width
-                                    y_ratio_adj = y_ratio_adj - (height / 2) * (y_deg / (max(height_deg, 1) / 2)) / height
-                                    deg_adj =  r_deg
-                                    x_pixel_offset_adj =  (x_ratio_adj * width) - (width / 2) 
-                                    y_pixel_offset_adj =  (y_ratio_adj * height) - (height / 2)
-                                    [x_pixel_offset_adj,y_pixel_offset_adj] = nepi_utils.rotate_point(x_pixel_offset_adj,y_pixel_offset_adj,deg_adj)
-                                    x_pixel_offset_adj = int(x_pixel_offset_adj)
-                                    y_pixel_offset_adj = int(y_pixel_offset_adj)
-                                    x_ratio_adj = (x_pixel_offset_adj + (width / 2)) / width
-                                    y_ratio_adj= (y_pixel_offset_adj + (height / 2)) / height
-                                    pixel_adj = [int(x_ratio_adj * width), int(y_ratio_adj * height)]
-                                [x_pixel,y_pixel] = pixel_adj  
-
-                                if x_pixel < 0:
-                                    x_pixel = 0
-                                if x_pixel > width:
-                                    x_pixel = width
-
-                                if y_pixel < 0:
-                                    y_pixel = 0
-                                if y_pixel > height:
-                                    y_pixel = height
-
-                                try:
-                                    self.targets_dict[target_name]['x_pixel'] = x_pixel
-                                    self.targets_dict[target_name]['y_pixel'] = y_pixel
-                                except:
-                                    pass
-
-
-                                target_rbg = target_dict['color_rgb']
-                                target_deg = target_dict['rotate_deg']
-                                target_msg = target_dict['msg_str']
-
-                                overlay_text = []
-                                if overlay_target_names == True:
-                                    overlay_text.append(target_name)
-                                if overlay_target_pixels == True:
-                                    overlay_text.append(str(x_pixel) + ',' + str(y_pixel))
-                                if overlay_target_degrees == True:
-                                    overlay_text.append(str(round(x_offset_deg,0)) + ',' + str(round(y_offset_deg,0)))
-                                if overlay_target_text == True and len(target_msg) > 0:
-                                    overlay_text.append(str(target_msg))
-
-                                targets_size_ratio = self.overlays_dict['targets_size_ratio']
-                                targets_thickness_ratio = self.overlays_dict['targets_thickness_ratio']
-                                targets_text_ratio = self.overlays_dict['targets_text_ratio']
-                                #self.msg_if.pub_debug("Rendering image target: " + str([x_pixel,y_pixel])  )
-                                cv2_img = nepi_img.overlay_target(cv2_img, 
-                                                        x_px = x_pixel , y_px = y_pixel, 
-                                                        color_rgb = target_rbg, 
-                                                        rotate_deg = target_deg,
-                                                        size_ratio =  targets_size_ratio,
-                                                        thickness_ratio = targets_thickness_ratio,
-                                                        text_list = overlay_text,
-                                                        text_ratio = targets_text_ratio)
-                                
-
+                        ################################################
                         if cv2_img is not None:
                             cv2_img = self._aspectAdjust(cv2_img)
                         if cv2_img is not None:
@@ -3345,9 +2989,6 @@ class BaseImageIF(DataProductIF):
                             if height > 5 and width > 5:
                                 #self.msg_if.pub_debug("Got Processed size: " + str([height,width]) )
 
-
-
-                                
                                 # Apply Text Overlays
                                 overlay_text_list = []
                                 overlay_text_enabled = self.overlays_dict['overlay_text_enabled']
@@ -3393,7 +3034,7 @@ class BaseImageIF(DataProductIF):
                                                                 size_ratio = overlay_text_size_ratio )
 
 
-
+                        ##############################################
                         ###  CLEAN UP & PUBLISH
                         [height,width] = cv2_img.shape[0:2]
                         [self.height_proc,self.width_proc] = [height,width]
@@ -3411,6 +3052,24 @@ class BaseImageIF(DataProductIF):
                             self.publish_status()
                             self.node_if.publish_pub(self.node_if_prefix + 'data_pub', ros_img)
 
+
+                            #########################################################
+                            targets_msg = Targets()
+                            targets_msg.data_header.process_name = self.node_name
+                            targets_msg.data_header.process_namespace = self.node_namespace
+                            targets_msg.data_header.process_timestamp = nepi_utils.get_time()
+                            targets_msg.data_header.source_topic = self.node_namespace
+                            targets_msg.data_header.source_timestamp = timestamp
+                            targets_msg.timestamp = timestamp
+                            targets_msg.source_navpose_msg = navpose_msg
+                            targets_msg_list = []
+                            with self.targets_lock:
+                                targets_dict = dict(self.targets_dict)
+                            for target_dict in targets_dict.values():
+                                targets_msg_list.append(nepi_targets.convert_target_dict2msg(self._getTargetDisplayDict(target_dict)))
+                            targets_msg.targets = targets_msg_list
+                            targets_msg.num_targets = len(targets_msg_list)
+                            self.node_if.publish_pub(self.node_if_prefix + 'targets_pub', targets_msg)
 
 
                             for namespace in add_pubs:
@@ -4078,8 +3737,8 @@ class BaseImageIF(DataProductIF):
             enabled (bool): True to show text data, False to hide it.
         """
         self.click_text_enabled = enabled
-        self.click_crosshair_enabled = False
-        self.click_target_enabled = False
+        self.click_targets_enabled = False
+        self.drag_targets_enabled = False
         self._publish_status()
 
     def set_overlay_text_size_ratio(self, ratio):
@@ -4134,8 +3793,8 @@ class BaseImageIF(DataProductIF):
         if self.node_if is not None:
             self.node_if.set_param(self.node_if_prefix +  'overlays_dict', self.overlays_dict)
 
-    def set_overlay_text_color_rgb(self, r = 0, g = 255, b = 0):
-        self.overlays_dict['overlay_text_color_rgb'] = (r,g,b)
+    def set_overlay_text_color_rgb(self, display_r = 0, display_g = 255, display_b = 0):
+        self.overlays_dict['overlay_text_color_rgb'] = (display_r,display_g,display_b)
         self._publish_status()
         self.needs_update()
         if self.node_if is not None:
@@ -4225,435 +3884,587 @@ class BaseImageIF(DataProductIF):
 
 
     ###################################
-    def set_crosshairs_enable(self,enabled):
-        """Enable or disable the crosshair overlays.
+    # Targets
 
-        Args:
-            enabled (bool): True to show crosshairs data, False to hide it.
-        """
-        was_enabled = copy.deepcopy(self.overlays_dict['crosshairs_enabled'])
-        self.overlays_dict['crosshairs_enabled'] = enabled
-        if enabled == False:
-            self.click_crosshair_enabled = False
-        if was_enabled != enabled:
-            self._publish_status()
-            self.needs_update()
-            if self.node_if is not None:
-                self.node_if.set_param(self.node_if_prefix +  'overlays_dict', self.overlays_dict)
-
-    def set_click_crosshair(self,enabled):
-        """Enable or disable the click crosshair enable.
-
-        Args:
-            enabled (bool): True to show crosshairs data, False to hide it.
-        """
-        self.msg_if.pub_debug("Setting Click Crosshair Enable" + str(enabled) )
-        self.click_text_enabled = False
-        self.click_crosshair_enabled = enabled
-        self.click_target_enabled = False
-        self._publish_status()
-
-    def set_crosshairs_size_ratio(self, ratio):
-        """Set the relative size of text overlays on the image.
-
-        Args:
-            ratio (float): Text size ratio in [0.0, 1.0].
-        """
-        cur_ratio = copy.deepcopy(self.overlays_dict['crosshairs_size_ratio'])
-        ratio = nepi_utils.check_ratio(ratio)
-        self.overlays_dict['crosshairs_size_ratio'] = ratio
-        if cur_ratio != ratio:
-            self._publish_status()
-            self.needs_update()
-            if self.node_if is not None:
-                self.node_if.set_param(self.node_if_prefix +  'overlays_dict', self.overlays_dict)
-
-    def set_crosshairs_thickness_ratio(self, ratio):
-        """Set the relative thickness of crosshairs overlays on the image.
-
-        Args:
-            ratio (float): Text thickness ratio in [0.0, 1.0].
-        """
-        cur_ratio = copy.deepcopy(self.overlays_dict['crosshairs_thickness_ratio'])
-        ratio = nepi_utils.check_ratio(ratio)
-        self.overlays_dict['crosshairs_thickness_ratio'] = ratio
-        if cur_ratio != ratio:
-            self._publish_status()
-            self.needs_update()
-            if self.node_if is not None:
-                self.node_if.set_param(self.node_if_prefix +  'overlays_dict', self.overlays_dict)
-
-    def set_crosshairs_text_ratio(self, ratio):
-        """Set the relative text of crosshairs overlays on the image.
-
-        Args:
-            ratio (float): Text text ratio in [0.0, 1.0].
-        """
-        cur_ratio = copy.deepcopy(self.overlays_dict['crosshairs_text_ratio'])
-        ratio = nepi_utils.check_ratio(ratio)
-        self.overlays_dict['crosshairs_text_ratio'] = ratio
-        if cur_ratio != ratio:
-            self._publish_status()
-            self.needs_update()
-            if self.node_if is not None:
-                self.node_if.set_param(self.node_if_prefix +  'overlays_dict', self.overlays_dict)
-
-    def set_crosshairs_transparency_ratio(self, ratio):
-        """Set the relative size of crosshairs overlays on the image.
-
-        Args:
-            ratio (float): Text size ratio in [0.0, 1.0].
-        """
-        cur_ratio = copy.deepcopy(self.overlays_dict['targets_thickness_ratio'])
-        ratio = nepi_utils.check_ratio(ratio)
-        self.overlays_dict['crosshairs_transparency_ratio'] = ratio
-        self._publish_status()
-        self.needs_update()
-        if self.node_if is not None:
-            self.node_if.set_param(self.node_if_prefix +  'overlays_dict', self.overlays_dict)
-
-
-    def set_crosshairs_color_rgb(self, r = 0, g = 255, b = 0):
-        self.overlays_dict['crosshairs_color_rgb'] = (r,g,b)
-        self._publish_status()
-        self.needs_update()
-        if self.node_if is not None:
-            self.node_if.set_param(self.node_if_prefix +  'overlays_dict', self.overlays_dict)
-      
-
-
-
-    def set_overlay_crosshair_names(self,enabled):
-        """Enable or disable the crosshair names overlays.
-
-        Args:
-            enabled (bool): True to show crosshairs name data, False to hide it.
-        """
-        self.overlays_dict['overlay_crosshair_names'] = enabled
-        self._publish_status()
-        self.needs_update()
-        if self.node_if is not None:
-            self.node_if.set_param(self.node_if_prefix +  'overlays_dict', self.overlays_dict)
-
-    def set_overlay_crosshair_pixels(self,enabled):
-        """Enable or disable the crosshair pixels overlays.
-
-        Args:
-            enabled (bool): True to show crosshairs pixel data, False to hide it.
-        """
-        self.overlays_dict['overlay_crosshair_pixels'] = enabled
-        self._publish_status()
-        self.needs_update()
-        if self.node_if is not None:
-            self.node_if.set_param(self.node_if_prefix +  'overlays_dict', self.overlays_dict)
-
-    def set_overlay_crosshair_degrees(self,enabled):
-        """Enable or disable the crosshair degrees overlays.
-
-        Args:
-            enabled (bool): True to show crosshairs degrees data, False to hide it.
-        """
-        self.overlays_dict['overlay_crosshair_degrees'] = enabled
-        self._publish_status()
-        self.needs_update()
-        if self.node_if is not None:
-            self.node_if.set_param(self.node_if_prefix +  'overlays_dict', self.overlays_dict)
-
-    def set_overlay_crosshair_text(self,enabled):
-        """Enable or disable the crosshair messages overlays.
-
-        Args:
-            enabled (bool): True to show crosshairs messages, False to hide it.
-        """
-        self.overlays_dict['overlay_crosshair_text'] = enabled
-        self._publish_status()
-        self.needs_update()
-        if self.node_if is not None:
-            self.node_if.set_param(self.node_if_prefix +  'overlays_dict', self.overlays_dict)
-
-
-
-
-    def add_crosshair_degs(self, x_deg, y_deg, name = None, color_rgb = None, msg_str = '', rotate_deg = 0):
-        """Append a crosshair overlay at degs offset location.
-
-        Args:
-            x deg, y deg, crosshair name str.
-        """
-
-        # r_deg = 0
-        # if self.live_adjust_dict['live_adjust_enabled'] == True:
-        #     r_deg = self.live_adjust_dict['live_adjust_rotate_deg']
-        # if self.stabilize_enabled == True and self.caps_dict['has_stabilize']:
-        #     r_deg = r_deg + self.stabilize_rotate_deg
-        # deg_adj =  -1 * r_deg + rotate_deg
-        # if deg_adj != 0:
-        #     [x_deg_adj,y_deg_adj] = nepi_utils.rotate_point(-1 * x_deg,-1 * y_deg,deg_adj)
-        #     [x_deg,y_deg] = [-1 * x_deg_adj,y_deg_adj]
-        
-        crosshairs_dict = self.overlays_dict['crosshairs_dict']
-        crosshair_names = list(crosshairs_dict.keys())
-        num_crosshairs = len(crosshair_names)
-        ch_name = str(num_crosshairs + 1)
-        if name is not None:
-            if name != '':
-                ch_name = name
-        if color_rgb is None:
-            color_rgb = self.overlays_dict['crosshairs_color_rgb']
-        crosshair_dict = copy.deepcopy(self.BLANK_CROSSHAIR_DICT)
-        crosshair_dict['x_offset_deg'] = round(x_deg, 2)
-        crosshair_dict['y_offset_deg'] = round(y_deg, 2)
-        crosshair_dict['color_rgb'] = color_rgb
-        crosshair_dict['rotate_deg'] = rotate_deg
-        crosshair_dict['msg_str'] = msg_str
-        #self.msg_if.pub_debug("Adding Crosshair: " + str(crosshair_dict) )
-        needs_update = True
-        if ch_name in self.overlays_dict['crosshairs_dict'].keys():
-            if self.overlays_dict['crosshairs_dict'][ch_name] == crosshair_dict:
-                needs_update = False
-        if needs_update == True:
-            self.overlays_dict['crosshairs_dict'][ch_name] = crosshair_dict
-            self._publish_status()
-            self.needs_update()
-            if self.node_if is not None:
-                self.node_if.set_param(self.node_if_prefix +  'overlays_dict', self.overlays_dict)
-
-    def remove_crosshair(self, name):
-        """Remove entry from crosshairs overlay dict."""
-        try:
-            del self.overlays_dict['crosshairs_dict'][name]
-            self._publish_status()
-            self.needs_update()
-            if self.node_if is not None:
-                self.node_if.set_param(self.node_if_prefix +  'overlays_dict', self.overlays_dict)
-        except:
-            pass
-        
-        
-
-    def clear_crosshairs(self):
-        """Clear all entries from crosshairs overlay dict."""
-        if len(list(self.overlays_dict['crosshairs_dict'].keys())) > 0:
-            self.overlays_dict['crosshairs_dict'] = dict()
-            self._publish_status()
-            self.needs_update()
-            if self.node_if is not None:
-                self.node_if.set_param(self.node_if_prefix +  'overlays_dict', self.overlays_dict)
-
-
-    ###################################
     def set_targets_enable(self,enabled):
-        """Enable or disable the target overlays.
+        """Show or hide the targets drawn on the image.
+
+        Turning targets off also turns off click and drag targets.
 
         Args:
-            enabled (bool): True to show targets data, False to hide it.
+            enabled (bool): True to draw targets, False to hide them.
         """
-        was_enabled = copy.deepcopy(self.overlays_dict['targets_enabled'])
-        self.overlays_dict['targets_enabled'] = enabled
+        was_enabled = self.targets_display_dict['targets_enabled']
+        self.targets_display_dict['targets_enabled'] = enabled
         if enabled == False:
-            self.click_target_enabled = False
+            self.click_targets_enabled = False
+            self.drag_targets_enabled = False
         if was_enabled != enabled:
-            self._publish_status()
-            self.needs_update()
-            if self.node_if is not None:
-                self.node_if.set_param(self.node_if_prefix +  'overlays_dict', self.overlays_dict)
+            self._updateTargetsDisplay()
 
-    def set_click_target(self,enabled):
-        """Enable or disable the click target enable.
+    def set_click_targets(self,enabled):
+        """Enable or disable adding a target with a click on the image.
 
         Args:
-            enabled (bool): True to show targets data, False to hide it.
+            enabled (bool): True to add a target on each click, False to stop.
         """
+        self.msg_if.pub_debug("Setting Click Targets Enable" + str(enabled) )
         self.click_text_enabled = False
-        self.click_crosshair_enabled = False
-        self.click_target_enabled = enabled
+        self.click_targets_enabled = enabled
+        self.drag_targets_enabled = False
         self._publish_status()
 
-    def set_targets_size_ratio(self, ratio):
-        """Set the relative size of text overlays on the image.
+    def set_drag_targets(self,enabled):
+        """Enable or disable adding a target by dragging a box on the image.
+
+        Args:
+            enabled (bool): True to add a target for each drag, False to stop.
+        """
+        self.msg_if.pub_debug("Setting Drag Targets Enable" + str(enabled) )
+        self.click_text_enabled = False
+        self.click_targets_enabled = False
+        self.drag_targets_enabled = enabled
+        self._publish_status()
+
+    def set_multi_targets(self,enabled):
+        """Allow more than one click or drag target of the same style.
+
+        With multi off, a new click or drag target replaces the image targets of its style.
+
+        Args:
+            enabled (bool): True to keep adding targets of a style, False for one per style.
+        """
+        self.msg_if.pub_debug("Setting Multi Targets Enable" + str(enabled) )
+        if self.targets_display_dict['multi_targets_enabled'] != enabled:
+            self.targets_display_dict['multi_targets_enabled'] = enabled
+            self._publish_status()
+            self._saveTargetsDisplayDict()
+
+    def set_targets_frame(self, frame):
+        """Set the frame new targets are locked to.
+
+        A target keeps the lock frame it was made with, so this changes only
+        targets made after it.
+
+        Args:
+            frame (str): One of nepi_targets.TARGET_FRAME_OPTIONS.
+        """
+        if frame in self.targets_frames and frame != self.targets_display_dict['targets_frame']:
+            self.targets_display_dict['targets_frame'] = frame
+            self._publish_status()
+            self._saveTargetsDisplayDict()
+
+    def set_targets_display_type(self, display_type):
+        """Select the target style.
+
+        New click and drag targets are drawn in the selected style, and the
+        targets display setters change the selected style's settings.
+
+        Args:
+            display_type (str): One of nepi_targets.TARGET_DISPLAY_TYPE_OPTIONS.
+        """
+        if display_type in self.targets_display_types and display_type != self.targets_display_dict['targets_display_type']:
+            self.targets_display_dict['targets_display_type'] = display_type
+            self._publish_status()
+            self._saveTargetsDisplayDict()
+
+    def set_display_size_ratio(self, ratio):
+        """Set the mark size of the selected style.
+
+        Args:
+            ratio (float): Size ratio in [0.0, 1.0].
+        """
+        ratio = nepi_utils.check_ratio(ratio) + 0.001
+        self._setTargetsStyleValue('display_size_ratio', ratio)
+
+    def set_display_thickness_ratio(self, ratio):
+        """Set the line thickness of the selected style.
+
+        Args:
+            ratio (float): Thickness ratio in [0.0, 1.0].
+        """
+        ratio = nepi_utils.check_ratio(ratio) + 0.001
+        self._setTargetsStyleValue('display_thickness_ratio', ratio)
+
+    def set_display_text_ratio(self, ratio):
+        """Set the text size of the selected style.
 
         Args:
             ratio (float): Text size ratio in [0.0, 1.0].
         """
-        cur_ratio = copy.deepcopy(self.overlays_dict['targets_size_ratio'])
-        ratio = nepi_utils.check_ratio(ratio)
-        self.overlays_dict['targets_size_ratio'] = ratio
-        if cur_ratio != ratio:
-            self._publish_status()
-            self.needs_update()
-            if self.node_if is not None:
-                self.node_if.set_param(self.node_if_prefix +  'overlays_dict', self.overlays_dict)
+        ratio = nepi_utils.check_ratio(ratio) + 0.001
+        self._setTargetsStyleValue('display_text_ratio', ratio)
 
-    def set_targets_thickness_ratio(self, ratio):
-        """Set the relative thickness of targets overlays on the image.
+    def set_display_transparency_ratio(self, ratio):
+        """Set the transparency of the selected style.
 
         Args:
-            ratio (float): Text thickness ratio in [0.0, 1.0].
-        """
-        cur_ratio = copy.deepcopy(self.overlays_dict['targets_thickness_ratio'])
-        ratio = nepi_utils.check_ratio(ratio)
-        self.overlays_dict['targets_thickness_ratio'] = ratio
-        if cur_ratio != ratio:
-            self._publish_status()
-            self.needs_update()
-            if self.node_if is not None:
-                self.node_if.set_param(self.node_if_prefix +  'overlays_dict', self.overlays_dict)
-
-    def set_targets_text_ratio(self, ratio):
-        """Set the relative text of targets overlays on the image.
-
-        Args:
-            ratio (float): Text text ratio in [0.0, 1.0].
-        """
-        cur_ratio = copy.deepcopy(self.overlays_dict['targets_text_ratio'])
-        ratio = nepi_utils.check_ratio(ratio)
-        self.overlays_dict['targets_text_ratio'] = ratio
-        if cur_ratio != ratio:
-            self._publish_status()
-            self.needs_update()
-            if self.node_if is not None:
-                self.node_if.set_param(self.node_if_prefix +  'overlays_dict', self.overlays_dict)
-
-    def set_targets_transparency_ratio(self, ratio):
-        """Set the relative size of targets overlays on the image.
-
-        Args:
-            ratio (float): Text size ratio in [0.0, 1.0].
+            ratio (float): 0.0 for opaque up to 1.0 for invisible.
         """
         ratio = nepi_utils.check_ratio(ratio)
-        self.overlays_dict['targets_transparency_ratio'] = ratio
-        self._publish_status()
-        self.needs_update()
-        if self.node_if is not None:
-            self.node_if.set_param(self.node_if_prefix +  'overlays_dict', self.overlays_dict)
+        self._setTargetsStyleValue('display_transparency_ratio', ratio)
 
-
-    def set_targets_color_rgb(self, r = 0, g = 255, b = 0):
-        self.overlays_dict['targets_color_rgb'] = (r,g,b)
-        self._publish_status()
-        self.needs_update()
-        if self.node_if is not None:
-            self.node_if.set_param(self.node_if_prefix +  'overlays_dict', self.overlays_dict)
-      
-
-
-
-    def set_overlay_target_names(self,enabled):
-        """Enable or disable the target names overlays.
+    def set_targets_color_rgb(self, display_r = 0, display_g = 255, display_b = 0):
+        """Set the color of the selected style.
 
         Args:
-            enabled (bool): True to show targets name data, False to hide it.
+            display_r (int, optional): Red, 0-255. Defaults to 0.
+            display_g (int, optional): Green, 0-255. Defaults to 255.
+            display_b (int, optional): Blue, 0-255. Defaults to 0.
         """
-        self.overlays_dict['overlay_target_names'] = enabled
-        self._publish_status()
-        self.needs_update()
-        if self.node_if is not None:
-            self.node_if.set_param(self.node_if_prefix +  'overlays_dict', self.overlays_dict)
+        self._setTargetsStyleValue('display_color_rgb', (int(display_r),int(display_g),int(display_b)))
 
-    def set_overlay_target_pixels(self,enabled):
-        """Enable or disable the target pixels overlays.
+    def set_show_targets_name(self,enabled):
+        """Show or hide target names for the selected style.
 
         Args:
-            enabled (bool): True to show targets pixel data, False to hide it.
+            enabled (bool): True to show target names, False to hide them.
         """
-        self.overlays_dict['overlay_target_pixels'] = enabled
-        self._publish_status()
-        self.needs_update()
-        if self.node_if is not None:
-            self.node_if.set_param(self.node_if_prefix +  'overlays_dict', self.overlays_dict)
+        self._setTargetsStyleValue('show_name', enabled)
 
-    def set_overlay_target_degrees(self,enabled):
-        """Enable or disable the target degrees overlays.
+    def set_show_targets_frame(self,enabled):
+        """Show or hide each target's lock frame for the selected style.
 
         Args:
-            enabled (bool): True to show targets degrees data, False to hide it.
+            enabled (bool): True to show the lock frame, False to hide it.
         """
-        self.overlays_dict['overlay_target_degrees'] = enabled
-        self._publish_status()
-        self.needs_update()
-        if self.node_if is not None:
-            self.node_if.set_param(self.node_if_prefix +  'overlays_dict', self.overlays_dict)
+        self._setTargetsStyleValue('show_frame', enabled)
 
-    def set_overlay_target_text(self,enabled):
-        """Enable or disable the target messages overlays.
+    def set_show_targets_pixel(self,enabled):
+        """Show or hide target pixel locations for the selected style.
 
         Args:
-            enabled (bool): True to show targets messages, False to hide it.
+            enabled (bool): True to show pixel locations, False to hide them.
         """
-        self.overlays_dict['overlay_target_text'] = enabled
-        self._publish_status()
-        self.needs_update()
-        if self.node_if is not None:
-            self.node_if.set_param(self.node_if_prefix +  'overlays_dict', self.overlays_dict)
+        self._setTargetsStyleValue('show_pixel', enabled)
 
-
-
-    def add_target_degs(self, x_deg, y_deg, name = None, color_rgb = None, msg_str = '', rotate_deg = 0):
-        """Append a target overlay at degs offset location.
+    def set_show_targets_source(self,enabled):
+        """Show or hide source frame angles for the selected style.
 
         Args:
-            x deg, y deg, target name str.
+            enabled (bool): True to show source frame data, False to hide it.
         """
+        self._setTargetsStyleValue('show_source', enabled)
 
-        # r_deg = 0
-        # if self.live_adjust_dict['live_adjust_enabled'] == True:
-        #     r_deg = self.live_adjust_dict['live_adjust_rotate_deg']
-        # if self.stabilize_enabled == True and self.caps_dict['has_stabilize']:
-        #     r_deg = r_deg + self.stabilize_rotate_deg
-        # deg_adj =  -1 * r_deg + rotate_deg
-        # if deg_adj != 0:
-        #     [x_deg_adj,y_deg_adj] = nepi_utils.rotate_point(x_deg,y_deg,deg_adj)
-        #     [x_deg,y_deg] = [x_deg_adj,y_deg_adj]
-        targets_dict = self.overlays_dict['targets_dict']
-        target_names = list(targets_dict.keys())
-        num_targets = len(target_names)
-        ch_name = str(num_targets + 1)
-        if name is not None:
-            if name != '':
-                ch_name = name
-        if color_rgb is None:
-            color_rgb = self.overlays_dict['targets_color_rgb']
-        target_dict = copy.deepcopy(self.BLANK_CROSSHAIR_DICT)
-        target_dict['x_offset_deg'] = round(x_deg)
-        target_dict['y_offset_deg'] = round(y_deg)
-        target_dict['color_rgb'] = color_rgb
-        target_dict['rotate_deg'] = rotate_deg
-        target_dict['msg_str'] = msg_str
-        #self.msg_if.pub_debug("Adding Target: " + str(target_dict) )
-        needs_update = True
-        if ch_name in self.overlays_dict['targets_dict'].keys():
-            if self.overlays_dict['targets_dict'][ch_name] == target_dict:
-                needs_update = False
-        if needs_update == True:
-            self.overlays_dict['targets_dict'][ch_name] = target_dict
-            self._publish_status()
-            self.needs_update()
-            if self.node_if is not None:
-                self.node_if.set_param(self.node_if_prefix +  'overlays_dict', self.overlays_dict)
+    def set_show_targets_system(self,enabled):
+        """Show or hide system frame angles for the selected style.
+
+        Args:
+            enabled (bool): True to show system frame data, False to hide it.
+        """
+        self._setTargetsStyleValue('show_system', enabled)
+
+    def set_show_targets_global(self,enabled):
+        """Show or hide global frame angles for the selected style.
+
+        Args:
+            enabled (bool): True to show global frame data, False to hide it.
+        """
+        self._setTargetsStyleValue('show_global', enabled)
+
+    def set_show_targets_text(self,enabled):
+        """Show or hide target messages for the selected style.
+
+        Args:
+            enabled (bool): True to show target messages, False to hide them.
+        """
+        self._setTargetsStyleValue('show_text', enabled)
+
+    def add_target_degrees(self, x_deg = None, y_deg = None, target_dict = None, save_target = True):
+        """Add a target, or replace the one with the same name.
+
+        Fields the target dict leaves unset are filled from the targets controls:
+        an empty name gets the next free name of its style, an unknown style
+        gets the selected style, an unknown lock frame the selected frame. A
+        target without display settings (size, thickness and text ratios all 0)
+        follows its style's settings.
+
+        Args:
+            x_deg (float, optional): Yaw in the target's lock frame, deg, positive left. Defaults to None, which keeps the target dict's own.
+            y_deg (float, optional): Pitch in the target's lock frame, deg, positive down. Defaults to None, which keeps the target dict's own.
+            target_dict (dict, optional): Target fields (nepi_targets.BLANK_TARGET_DICT keys). Defaults to None.
+            save_target (bool, optional): Keep the target in the saved config. Defaults to True.
+        """
+        target_dict = self._initTargetDict(target_dict)
+        lock_frame = target_dict['lock_frame']
+        if x_deg is not None and y_deg is not None:
+            target_dict[lock_frame + '_yaw_deg'] = float(x_deg)
+            target_dict[lock_frame + '_pitch_deg'] = float(y_deg)
+        target_dict = nepi_targets.update_target_dict(target_dict = target_dict,
+                                                    source_navpose_dict = copy.deepcopy(self.img_navpose_dict),
+                                                    cv2_img_status = self._getTargetsImgStatusDict(self.width_org, self.height_org))
+        self._storeTarget(target_dict, save_target = save_target)
 
     def remove_target(self, name):
-        """Remove entry from targets overlay dict."""
-        try:
-            del self.overlays_dict['targets_dict'][name]
-            self._publish_status()
-            self.needs_update()
-            if self.node_if is not None:
-                self.node_if.set_param(self.node_if_prefix +  'overlays_dict', self.overlays_dict)
-        except:
-            pass
-        
+        """Remove a target by name.
 
+        Args:
+            name (str): Target name.
+        """
+        with self.targets_lock:
+            removed = self.targets_dict.pop(name, None)
+        if removed is not None:
+            self._updateTargets()
 
     def clear_targets(self):
-        """Clear all entries from targets overlay dict."""
-        if len(list(self.overlays_dict['targets_dict'].keys())) > 0:
-            self.overlays_dict['targets_dict'] = dict()
-            self._publish_status()
-            self.needs_update()
-            if self.node_if is not None:
-                self.node_if.set_param(self.node_if_prefix +  'overlays_dict', self.overlays_dict)
+        """Remove every target."""
+        with self.targets_lock:
+            had_targets = len(self.targets_dict) > 0
+            self.targets_dict = dict()
+        if had_targets:
+            self._updateTargets()
+
+    def clear_targets_type(self, display_type):
+        """Remove every target drawn in one style.
+
+        Args:
+            display_type (str): One of nepi_targets.TARGET_DISPLAY_TYPE_OPTIONS.
+        """
+        with self.targets_lock:
+            names = [name for name, target_dict in self.targets_dict.items() if target_dict.get('display_type','') == display_type]
+            for name in names:
+                del self.targets_dict[name]
+        if len(names) > 0:
+            self._updateTargets()
 
 
+    def _mergeTargetsDisplayDict(self, targets_display_dict):
+        merged_dict = copy.deepcopy(self.DEFAULT_TARGETS_DISPLAY_DICT)
+        if targets_display_dict is None:
+            return merged_dict
+        for key in merged_dict.keys():
+            if key != 'styles_dict' and key in targets_display_dict.keys():
+                merged_dict[key] = targets_display_dict[key]
+        styles_dict = targets_display_dict.get('styles_dict', dict())
+        for display_type in merged_dict['styles_dict'].keys():
+            style_dict = styles_dict.get(display_type, dict())
+            for key in merged_dict['styles_dict'][display_type].keys():
+                if key in style_dict.keys():
+                    merged_dict['styles_dict'][display_type][key] = style_dict[key]
+        if merged_dict['targets_frame'] not in self.targets_frames:
+            merged_dict['targets_frame'] = self.DEFAULT_TARGETS_DISPLAY_DICT['targets_frame']
+        if merged_dict['targets_display_type'] not in self.targets_display_types:
+            merged_dict['targets_display_type'] = self.DEFAULT_TARGETS_DISPLAY_DICT['targets_display_type']
+        return merged_dict
+
+    def _setTargetsStyleValue(self, key, value):
+        style_dict = self.targets_display_dict['styles_dict'][self.targets_display_dict['targets_display_type']]
+        if style_dict[key] != value:
+            style_dict[key] = value
+            self._updateTargetsDisplay()
+
+    def _updateTargetsDisplay(self):
+        self._publish_status()
+        self.needs_update()
+        self._saveTargetsDisplayDict()
+
+    def _saveTargetsDisplayDict(self):
+        if self.node_if is not None:
+            self.node_if.set_param(self.node_if_prefix +  'targets_display_dict', self.targets_display_dict)
+
+    def _updateTargets(self):
+        self._publish_status()
+        self.needs_update()
+        self._saveTargetsDict()
+
+    def _saveTargetsDict(self):
+        # A drag sends many target updates a second, so saves are coalesced
+        with self.targets_lock:
+            if self.targets_save_pending == True:
+                return
+            self.targets_save_pending = True
+        save_timer = threading.Timer(1.0, self._saveTargetsDictNow)
+        save_timer.daemon = True
+        save_timer.start()
+
+    def _saveTargetsDictNow(self):
+        save_dict = dict()
+        with self.targets_lock:
+            self.targets_save_pending = False
+            for name, target_dict in self.targets_dict.items():
+                if target_dict.get('save_target', False) == True:
+                    save_dict[name] = self._getTargetSaveDict(target_dict)
+        if self.node_if is not None:
+            try:
+                self.node_if.set_param(self.node_if_prefix +  'targets_dict', save_dict)
+            except Exception as e:
+                self.msg_if.pub_warn("Failed to save targets: " + str(e), throttle_s = 10)
+
+    def _getTargetSaveDict(self, target_dict):
+        # Plain python values only: the param server can not take numpy types
+        save_dict = dict()
+        for key in self.TARGET_SAVE_KEYS:
+            value = target_dict.get(key, nepi_targets.BLANK_TARGET_DICT.get(key, None))
+            if isinstance(value, (bool, np.bool_)):
+                value = bool(value)
+            elif isinstance(value, (int, np.integer)):
+                value = int(value)
+            elif isinstance(value, (float, np.floating)):
+                value = float(value)
+            elif value is None:
+                continue
+            else:
+                value = str(value)
+            save_dict[key] = value
+        save_dict['save_target'] = True
+        return save_dict
+
+    def _getNewTargetName(self, display_type):
+        # Called with targets_lock held
+        if self.targets_display_dict['multi_targets_enabled'] == False:
+            return display_type
+        num = 1
+        while (display_type + '_' + str(num)) in self.targets_dict.keys():
+            num += 1
+        return display_type + '_' + str(num)
+
+    def _initTargetDict(self, target_dict = None):
+        new_dict = copy.deepcopy(nepi_targets.BLANK_TARGET_DICT)
+        follow_style = None
+        if target_dict is not None:
+            follow_style = target_dict.get('display_follow_style', None)
+            for key in new_dict.keys():
+                if key in target_dict.keys():
+                    new_dict[key] = copy.deepcopy(target_dict[key])
+        target_dict = new_dict
+        if target_dict['display_type'] not in self.targets_display_types:
+            target_dict['display_type'] = self.targets_display_dict['targets_display_type']
+        if target_dict['lock_frame'] not in self.targets_frames:
+            target_dict['lock_frame'] = self.targets_display_dict['targets_frame']
+        if follow_style is None:
+            follow_style = (target_dict['display_size_ratio'] == 0 and \
+                            target_dict['display_thickness_ratio'] == 0 and \
+                            target_dict['display_text_ratio'] == 0)
+        target_dict['display_follow_style'] = follow_style
+        if target_dict['name'] == '':
+            with self.targets_lock:
+                target_dict['name'] = self._getNewTargetName(target_dict['display_type'])
+        if target_dict['display_name'] == '':
+            target_dict['display_name'] = target_dict['name']
+        if target_dict['uid'] == '':
+            target_dict['uid'] = target_dict['name']
+        return target_dict
+
+    def _createImageTargetDict(self, source_yaw_deg, source_pitch_deg, width_degs = None, height_degs = None, name = None):
+        # A click or drag target, in the selected style and lock frame, following its style
+        display_type = self.targets_display_dict['targets_display_type']
+        if width_degs is None or height_degs is None:
+            # A click target is as big as its style's mark
+            size_ratio = self.targets_display_dict['styles_dict'][display_type]['display_size_ratio']
+            if display_type == 'reticle':
+                size = nepi_img.get_reticle_size(self.width_org,self.height_org, size_ratio)
+            else:
+                size = nepi_img.get_crosshair_size(self.width_org,self.height_org, size_ratio)
+            width_degs = size / max(1,self.width_org) * self.width_deg
+            height_degs = size / max(1,self.height_org) * self.height_deg
+        target_dict = dict(
+            name = '' if name is None else name,
+            class_name = 'image_target',
+            confidence = 1,
+            lock_frame = self.targets_display_dict['targets_frame'],
+            source_yaw_deg = float(source_yaw_deg),
+            source_pitch_deg = float(source_pitch_deg),
+            width_degs = float(width_degs),
+            height_degs = float(height_degs),
+            display_type = display_type,
+            display_follow_style = True
+        )
+        target_dict = self._initTargetDict(target_dict)
+        # Fill the lock frame data from the source angles and the image navpose
+        target_dict = nepi_targets.create_target_dict(target_dict = target_dict,
+                                                    source_navpose_dict = copy.deepcopy(self.img_navpose_dict),
+                                                    cv2_img_status = self._getTargetsImgStatusDict(self.width_org, self.height_org))
+        return target_dict
+
+    def _createDragTargetDict(self, start_pixel, stop_pixel):
+        # Drag pixels are on the displayed image: add the zoom window offset like a click
+        center_pixel = [int((start_pixel[0] + stop_pixel[0]) / 2 + self.x_offset), int((start_pixel[1] + stop_pixel[1]) / 2 + self.y_offset)]
+        [pixel, x_ratio, y_ratio, angles] = self._getPixelAnglesDeg(center_pixel)
+        width_degs = abs(stop_pixel[0] - start_pixel[0]) / max(1,self.width_org) * self.width_deg
+        height_degs = abs(stop_pixel[1] - start_pixel[1]) / max(1,self.height_org) * self.height_deg
+        # Every move of one drag reshapes the same target
+        name = None
+        if self.drag_target_start == start_pixel:
+            name = self.drag_target_name
+        target_dict = self._createImageTargetDict(angles[0], angles[1], width_degs, height_degs, name = name)
+        self.drag_target_start = start_pixel
+        self.drag_target_name = target_dict['name']
+        return target_dict
+
+    def _storeTarget(self, target_dict, save_target = True):
+        target_dict['save_target'] = save_target
+        name = target_dict['name']
+        with self.targets_lock:
+            if self.targets_display_dict['multi_targets_enabled'] == False and target_dict['class_name'] == 'image_target':
+                # One image target per style
+                for other_name in list(self.targets_dict.keys()):
+                    other_dict = self.targets_dict[other_name]
+                    if other_name != name and other_dict.get('class_name','') == 'image_target' and \
+                            other_dict.get('display_type','') == target_dict['display_type']:
+                        del self.targets_dict[other_name]
+            self.targets_dict[name] = target_dict
+        self._updateTargets()
+
+    def _getTargetsImgStatusDict(self, width, height):
+        # Image geometry for the nepi_targets pixel to source angle mapping, on the unrotated source image
+        return dict(
+            width_px = width,
+            height_px = height,
+            width_deg = self.width_deg,
+            height_deg = self.height_deg,
+            perspective = self.perspective,
+            min_range_m_adj = self.min_range_m,
+            max_range_m_adj = self.max_range_m
+        )
+
+    def _getTargetDisplayDict(self, target_dict):
+        # A target that follows its style is drawn and published with the style's current settings
+        if target_dict.get('display_follow_style', False) != True:
+            return target_dict
+        styles_dict = self.targets_display_dict['styles_dict']
+        display_type = target_dict.get('display_type','')
+        if display_type not in styles_dict.keys():
+            return target_dict
+        style_dict = styles_dict[display_type]
+        target_dict = dict(target_dict)
+        for key in self.TARGET_STYLE_KEYS:
+            target_dict[key] = style_dict[key]
+        color_rgb = style_dict['display_color_rgb']
+        target_dict['display_r'] = int(color_rgb[0])
+        target_dict['display_g'] = int(color_rgb[1])
+        target_dict['display_b'] = int(color_rgb[2])
+        return target_dict
+
+    def _getTargetRenderPixel(self, yaw_deg, pitch_deg, width, height):
+        # Inverse of the click mapping in _getPixelAnglesDeg, onto the stabilized and live adjusted image
+        if self.width_deg <= 0 or self.height_deg <= 0:
+            return None
+        width_deg = self.get_width_deg_adj()
+        height_deg = self.get_height_deg_adj()
+
+        x_offset_deg = round(yaw_deg + 0.02, 1)
+        x_ratio = ((self.width_deg/2) - x_offset_deg)/self.width_deg
+        x_pixel = int((width/2) + ((x_ratio - 0.5) * width))
+
+        y_offset_deg = round(pitch_deg + 0.02, 1)
+        y_ratio = ((self.height_deg/2) + y_offset_deg)/self.height_deg
+        y_pixel = int((height/2) + ((y_ratio - 0.5) * height))
+
+        pixel_adj = [x_pixel,y_pixel]
+        x_ratio_adj = x_ratio
+        y_ratio_adj = y_ratio
+
+        r_deg = 0
+        x_deg = 0
+        y_deg = 0
+        if self.live_adjust_dict['live_adjust_enabled'] == True:
+            r_deg = self.live_adjust_dict['live_adjust_rotate_deg']
+            x_deg = self.live_adjust_dict['live_adjust_x_deg']
+            y_deg = self.live_adjust_dict['live_adjust_y_deg']
+        if self.stabilize_enabled == True and self.caps_dict['has_stabilize']:
+            r_deg = r_deg + self.stabilize_rotate_deg
+        if r_deg != 0 or x_deg != 0 or y_deg != 0:
+            x_ratio_adj = x_ratio_adj - (width / 2) * ( x_deg / (max(width_deg, 1) / 2)) / width
+            y_ratio_adj = y_ratio_adj - (height / 2) * (y_deg / (max(height_deg, 1) / 2)) / height
+            x_pixel_offset_adj =  (x_ratio_adj * width) - (width / 2) 
+            y_pixel_offset_adj =  (y_ratio_adj * height) - (height / 2)
+            [x_pixel_offset_adj,y_pixel_offset_adj] = nepi_utils.rotate_point(x_pixel_offset_adj,y_pixel_offset_adj,r_deg)
+            x_ratio_adj = (int(x_pixel_offset_adj) + (width / 2)) / width
+            y_ratio_adj = (int(y_pixel_offset_adj) + (height / 2)) / height
+            pixel_adj = [int(x_ratio_adj * width), int(y_ratio_adj * height)]
+        [x_pixel,y_pixel] = pixel_adj
+
+        # A target outside the image is drawn at its edge
+        x_pixel = min(max(x_pixel, 0), width)
+        y_pixel = min(max(y_pixel, 0), height)
+        return [x_pixel,y_pixel]
+
+    def _renderTarget(self, cv2_img, target_dict):
+        [height,width] = cv2_img.shape[0:2]
+        pixel = self._getTargetRenderPixel(target_dict['source_yaw_deg'], target_dict['source_pitch_deg'], width, height)
+        if pixel is None:
+            return cv2_img
+        [x_pixel,y_pixel] = pixel
+
+        display_type = target_dict['display_type']
+        size_ratio = target_dict['display_size_ratio']
+        thickness_ratio = target_dict['display_thickness_ratio']
+        text_ratio = target_dict['display_text_ratio']
+        transparency_ratio = nepi_utils.check_ratio(target_dict['display_transparency_ratio'])
+        if transparency_ratio >= 1:
+            return cv2_img
+        color_rgb = (int(target_dict['display_r']), int(target_dict['display_g']), int(target_dict['display_b']))
+        color_bgr = (color_rgb[2], color_rgb[1], color_rgb[0])
+
+        ######################
+        # Text
+        overlay_text = []
+        lock_frame = target_dict['lock_frame']
+        name = target_dict['display_name'] if target_dict['display_name'] != '' else target_dict['name']
+        if target_dict['show_name'] == True:
+            if target_dict['show_frame'] == True:
+                overlay_text.append(name + ',' + lock_frame)
+            else:
+                overlay_text.append(name)
+        elif target_dict['show_frame'] == True:
+            overlay_text.append(lock_frame)
+        if target_dict['show_pixel'] == True:
+            overlay_text.append(str(x_pixel) + ',' + str(y_pixel))
+        for frame in self.targets_frames:
+            if target_dict['show_' + frame] == True:
+                range_text = ''
+                range_m = target_dict[frame + '_range_m']
+                if range_m != -999:
+                    range_text = str(round(range_m,1)) + 'm,'
+                overlay_text.append(frame + ':' + range_text + str(int(round(target_dict[frame + '_yaw_deg']))) + 'deg,' + \
+                                    str(int(round(target_dict[frame + '_pitch_deg']))) + 'deg')
+        if target_dict['show_text'] == True and target_dict['display_text'] != '':
+            overlay_text.append(str(target_dict['display_text']))
+
+        ######################
+        # Mark, drawn on a copy and blended when transparent
+        if transparency_ratio > 0:
+            cv2_mark_img = cv2_img.copy()
+        else:
+            cv2_mark_img = cv2_img
+
+        if display_type == 'crosshair':
+            cv2_mark_img = nepi_img.overlay_crosshair(cv2_mark_img, x_pixel, y_pixel, 
+                                                color_rgb = color_rgb, 
+                                                rotate_deg = target_dict['display_rotate_deg'],
+                                                size_ratio = size_ratio,
+                                                thickness_ratio = thickness_ratio,
+                                                text_list = overlay_text,
+                                                text_ratio = text_ratio)
+        elif display_type == 'reticle':
+            cv2_mark_img = nepi_img.overlay_reticle(cv2_mark_img, x_pixel, y_pixel, 
+                                                color_rgb = color_rgb, 
+                                                rotate_deg = target_dict['display_rotate_deg'],
+                                                size_ratio = size_ratio,
+                                                thickness_ratio = thickness_ratio,
+                                                text_list = overlay_text,
+                                                text_ratio = text_ratio)
+        elif display_type in ['bbox','box']:
+            width_pixels = int((target_dict['width_degs'] / float(self.width_deg)) * width)
+            height_pixels = int((target_dict['height_degs'] / float(self.height_deg)) * height)
+            bot_left_px = (int(x_pixel - width_pixels/2), int(y_pixel - height_pixels/2))
+            top_right_px = (int(x_pixel + width_pixels/2), int(y_pixel + height_pixels/2))
+            if display_type == 'bbox':
+                # Same thickness scale as the crosshair and reticle marks
+                line_thickness = max(1, int(math.ceil(0.004 * min(height,width)) * thickness_ratio * 2))
+                cv2_mark_img = nepi_img.overlay_bounding_box(cv2_mark_img, bot_left_px, top_right_px, 
+                                                        line_color = color_bgr, line_thickness = line_thickness)
+            else:
+                cv2.rectangle(cv2_mark_img, bot_left_px, top_right_px, color_bgr, -1)
+            if len(overlay_text) > 0:
+                cv2_mark_img = nepi_img.overlay_text_list(cv2_mark_img, overlay_text, x_px = bot_left_px[0], y_px = top_right_px[1],
+                                                        color_rgb = color_rgb, size_ratio = text_ratio / 3)
+
+        if transparency_ratio > 0:
+            cv2_img = cv2.addWeighted(cv2_mark_img, 1 - transparency_ratio, cv2_img, transparency_ratio, 0)
+        else:
+            cv2_img = cv2_mark_img
+        return cv2_img
 
 
     #############################
@@ -5047,20 +4858,17 @@ class BaseImageIF(DataProductIF):
         return cv2_img
 
 
-    def _mouseEventCb(self,msg):
-        #self.msg_if.pub_debug("Received mouse event message: " + str(msg) )
-
+    def _getPixelAnglesDeg(self, pixel):
+        # Display pixel (zoom window offset added) to source image angles, undoing the stabilize and live adjust
         width = self.width_proc
         height = self.height_proc
 
         width_deg = self.get_width_deg_current()
         height_deg = self.get_height_deg_current()
 
-        pixel = [int(msg.click.x   + self.x_offset), int(msg.click.y   + self.y_offset)]
-        color_bgr = (msg.click.b,msg.click.g,msg.click.r,msg.click.a)
-        click_count = msg.click_count
 
 
+        ########################################
         x_ratio = float(pixel[0] / max(1,width)) 
         y_ratio = float(pixel[1] / max(1,height))
 
@@ -5073,7 +4881,6 @@ class BaseImageIF(DataProductIF):
         pixel_adj = copy.deepcopy(pixel)
 
 
-
         r_deg = 0
         x_deg = 0
         y_deg = 0
@@ -5084,8 +4891,8 @@ class BaseImageIF(DataProductIF):
         if self.stabilize_enabled == True and self.caps_dict['has_stabilize']:
             r_deg = r_deg + self.stabilize_rotate_deg
         if r_deg != 0 or x_deg != 0 or y_deg != 0:
-            x_ratio_adj = x_ratio_adj + (width / 2) * ( x_deg / (width_deg / 2)) / width
-            y_ratio_adj = y_ratio_adj + (height / 2) * (y_deg / (height_deg / 2)) / height
+            x_ratio_adj = x_ratio_adj + (width / 2) * ( x_deg / (max(width_deg, 1) / 2)) / width
+            y_ratio_adj = y_ratio_adj + (height / 2) * (y_deg / (max(height_deg, 1) / 2)) / height
             deg_adj =  -1 * r_deg
             x_pixel_offset_adj =  (x_ratio_adj * width) - (width / 2) 
             y_pixel_offset_adj =  (y_ratio_adj * height) - (height / 2)
@@ -5097,15 +4904,27 @@ class BaseImageIF(DataProductIF):
             pixel_adj = [int(x_ratio_adj * width), int(y_ratio_adj * height)]
         pixel = pixel_adj  
 
-
         horz_angle_deg = 0
         vert_angle_deg = 0
         if self.width_deg > 10 and self.height_deg > 10 and self.width_org > 10 and self.height_org > 10:
             horz_angle_deg = -1 * (x_pixel_offset_adj / self.width_org) * self.width_deg
             vert_angle_deg = (y_pixel_offset_adj / self.height_org) * self.height_deg
         angles = [horz_angle_deg,vert_angle_deg]
-        
-        
+        return [pixel, x_ratio, y_ratio, angles]
+
+
+    def _mouseEventCb(self,msg):
+        #self.msg_if.pub_debug("Received mouse event message: " + str(msg) )
+
+        pixel = [int(msg.click.x   + self.x_offset), int(msg.click.y   + self.y_offset)]
+        color_bgr = (msg.click.b,msg.click.g,msg.click.r,msg.click.a)
+        click_count = msg.click_count
+
+        [pixel, x_ratio, y_ratio, angles] = self._getPixelAnglesDeg(pixel)
+        [horz_angle_deg,vert_angle_deg] = angles
+
+
+       
         # self.msg_if.pub_warn("##############" )
         # self.msg_if.pub_warn("Got mouse click pixel" )
         # self.msg_if.pub_warn("Click Pixels: " + str([msg.click.x,msg.click.y]) )
@@ -5129,25 +4948,30 @@ class BaseImageIF(DataProductIF):
                 self.msg_if.pub_debug("Failed to call mouse mouse_event_callback: " + str(e) )
 
         if msg.click_event == True:
-            
+
             if self.callback_dict['click_pixel_callback'] is not None:
                     try:
                         self.callback_dict['click_pixel_callback'](pixel,color_bgr,click_count,angles)
                     except Exception as e:
                         self.msg_if.pub_debug("Failed to call mouse click_pixel_callback: " + str(e) )
+
+            elif self.callback_dict['click_target_callback'] is not None:
+
+                target_dict = self._createImageTargetDict(horz_angle_deg, vert_angle_deg)
+                try:
+                    self.callback_dict['click_target_callback'](target_dict)
+                except Exception as e:
+                    self.msg_if.pub_debug("Failed to call mouse click_target_callback: " + str(e) )
+
             elif self.click_text_enabled == True and click_count == 1:
                             self.set_overlay_text_horz_ratio(x_ratio)
                             self.set_overlay_text_vert_ratio(y_ratio)
-            elif self.click_crosshair_enabled == True and click_count == 1:
+
+            elif self.click_targets_enabled == True and click_count == 1:
                             if self.zoom_ratio < 0.01:
-                                click_color_rgb = self.overlays_dict['crosshairs_color_rgb']
-                                click_name = 'click'
-                                self.add_crosshair_degs(horz_angle_deg,vert_angle_deg, color_rgb = click_color_rgb, name = click_name)
-            elif self.click_target_enabled == True and click_count == 1:
-                            if self.zoom_ratio < 0.01:
-                                click_color_rgb = self.overlays_dict['targets_color_rgb']
-                                click_name = 'click'
-                                self.add_target_degs(horz_angle_deg,vert_angle_deg, color_rgb = click_color_rgb, name = click_name)
+                                target_dict = self._createImageTargetDict(horz_angle_deg, vert_angle_deg)
+                                self._storeTarget(target_dict)
+
             else:
                     if click_count == 1:
                         #self.msg_if.pub_debug("Single Click setting pixel value: " + str(pixel) )
@@ -5163,11 +4987,28 @@ class BaseImageIF(DataProductIF):
             stop_pixel = [int(msg.drag_stop.x), int(msg.drag_stop.y)]
             stop_color_bgr = (msg.drag_stop.b,msg.drag_stop.g,msg.drag_stop.r,msg.drag_stop.a)
             #self.msg_if.pub_debug("Using drag pixel: " + str(pixel) )
+
+
             if self.callback_dict['drag_callback'] is not None:
                 try:
                     self.callback_dict['drag_callback'](start_pixel, start_color_bgr, stop_pixel, stop_color_bgr )
                 except Exception as e:
                     self.msg_if.pub_debug("Failed to call mouse drag_callback: " + str(e) )
+
+            elif self.callback_dict['target_callback'] is not None:
+
+                target_dict = self._createDragTargetDict(start_pixel, stop_pixel)
+                try:
+                    self.callback_dict['target_callback'](target_dict)
+                except Exception as e:
+                    self.msg_if.pub_debug("Failed to call mouse target_callback: " + str(e) )
+
+            elif self.drag_targets_enabled == True:
+                            if self.zoom_ratio < 0.01:
+                                target_dict = self._createDragTargetDict(start_pixel, stop_pixel)
+                                self._storeTarget(target_dict)
+
+
             else: #if self.zoom_ratio < 0.01:
                     self.drag_window = [start_pixel[0], stop_pixel[0],start_pixel[1], stop_pixel[1]]
                     self.msg_if.pub_debug("Drag Window Updated: " + str(self.drag_window) , throttle_s = 1)
@@ -5176,7 +5017,8 @@ class BaseImageIF(DataProductIF):
 
 
 
-        if msg.window_event == True:
+        # A drag that shaped a target is not also a zoom window
+        if msg.window_event == True and self.drag_targets_enabled == False:
             x_offset =  self.x_offset #+ (self.width_org - self.width_adj) / 2
             y_offset =  self.y_offset #+ (self.height_org - self.height_adj) / 2
             #self.msg_if.pub_warn("Calc Image Window: ", data = [msg.window.x_min,msg.window.x_max, x_offset, msg.window.y_min,msg.window.y_max, y_offset] , throttle_s = 1)
@@ -5453,6 +5295,10 @@ class BaseImageIF(DataProductIF):
 
     ########################
     # Overlay Callbacks
+    def _clickTextEnableCb(self,msg):
+        enabled = msg.data
+        self.set_click_text(enabled)
+
     def _setrOverlayTextEnableCb(self,msg):
         enabled = msg.data
         self.set_overlay_text_enable(enabled)
@@ -5477,10 +5323,10 @@ class BaseImageIF(DataProductIF):
 
 
     def _setOverlayColorRGBCb(self,msg):
-        r = msg.r
-        g = msg.g
-        b = msg.b
-        self.set_overlay_text_color_rgb(r,g,b)
+        display_r = msg.r
+        display_g = msg.g
+        display_b = msg.b
+        self.set_overlay_text_color_rgb(display_r,display_g,display_b)
 
     def _setOverlayImgNameCb(self,msg):
         enabled = msg.data
@@ -5513,163 +5359,115 @@ class BaseImageIF(DataProductIF):
 
     ##############################
 
-    def _clickTextEnableCb(self,msg):
-        enabled = msg.data
-        self.set_click_text(enabled)
-
-    def _clickCrosshairEnableCb(self,msg):
-        self.msg_if.pub_debug("Got Click Crosshair Enable msg" )
-        enbled = msg.data
-        self.set_click_crosshair(enbled)
-
-
-    def _setCrosshairsSizeRatioCb(self,msg):
-        ratio = msg.data
-        self.set_crosshairs_size_ratio(ratio)
-
-    def _setCrosshairsThicknessRatioCb(self,msg):
-        ratio = msg.data
-        self.set_crosshairs_thickness_ratio(ratio)
-
-    def _setCrosshairsTextRatioCb(self,msg):
-        ratio = msg.data
-        self.set_crosshairs_text_ratio(ratio)
-
-    def _setCrosshairsTransparencyRatioCb(self,msg):
-        ratio = msg.data
-        self.set_crosshairs_transparency_ratio(ratio)
-
-    def _setCrosshairsColorRGBCb(self,msg):
-        r = msg.r
-        g = msg.g
-        b = msg.b
-        self.set_crosshairs_color_rgb(r,g,b)
-
-    def _setrOverlayCrosshairsCb(self,msg):
-        enabled = msg.data
-        self.set_crosshairs_enable(enabled)
-
-
-    def _setrOverlayCrosshairNamesCb(self,msg):
-        enabled = msg.data
-        self.set_overlay_crosshair_names(enabled)
-
-
-    def _setrOverlayCrosshairDegreesCb(self,msg):
-        enabled = msg.data
-        self.set_overlay_crosshair_degrees(enabled)
-
-    def _setrOverlayCrosshairMessagesCb(self,msg):
-        enabled = msg.data
-        self.set_overlay_crosshair_text(enabled)
-
-
-
-    def _addCrosshairDegreesCb(self,msg):
-        self.msg_if.pub_debug("Got Add Crosshair Msg: " + str(msg) )
-        name = msg.name
-        if name != '':
-            name = 'Crosshair'
-        x_deg = msg.x_offset_deg
-        y_deg = msg.y_offset_deg
-       
-        r = msg.r
-        g = msg.g
-        b = msg.b
-        rotate_deg = msg.rotate_deg
-        msg_str = msg.msg_str
-        #self.click_crosshair_enabled = False
-        self.add_crosshair_degs(x_deg, y_deg, name = name, color_rgb = (r,g,b), msg_str = msg_str, rotate_deg = rotate_deg)
-
-    def _removeCrosshairCb(self,msg):
-        name = msg.data
-        #self.click_crosshair_enabled = False
-        self.remove_crosshair(name)
-
-
-    def _clearCrosshairsCb(self,msg):
-        self.click_crosshair_enabled = False
-        self.clear_crosshairs()
-
-    ########################################
-
-
-    def _clickTargetEnableCb(self,msg):
-        enbled = msg.data
-        self.set_click_target(enbled)
-
-
-    def _setTargetsSizeRatioCb(self,msg):
-        ratio = msg.data
-        self.set_targets_size_ratio(ratio)
-
-    def _setTargetsThicknessRatioCb(self,msg):
-        ratio = msg.data
-        self.set_targets_thickness_ratio(ratio)
-
-    def _setTargetsTextRatioCb(self,msg):
-        ratio = msg.data
-        self.set_targets_text_ratio(ratio)
-
-    def _setTargetsTransparencyRatioCb(self,msg):
-        ratio = msg.data
-        self.set_targets_transparency_ratio(ratio)
-
-    def _setTargetsColorRGBCb(self,msg):
-        r = msg.r
-        g = msg.g
-        b = msg.b
-        self.set_targets_color_rgb(r,g,b)
-
-    def _setrOverlayTargetsCb(self,msg):
+    def _setTargetsEnableCb(self,msg):
         enabled = msg.data
         self.set_targets_enable(enabled)
 
 
-    def _setrOverlayTargetNamesCb(self,msg):
+    def _clickTargetsEnableCb(self,msg):
+        self.msg_if.pub_debug("Got Click Target Enable msg" )
         enabled = msg.data
-        self.set_overlay_target_names(enabled)
+        self.set_click_targets(enabled)
 
-    def _setrOverlayTargetPixelsCb(self,msg):
+    def _dragTargetsEnableCb(self,msg):
+        self.msg_if.pub_debug("Got Drag Target Enable msg" )
         enabled = msg.data
-        self.set_overlay_target_pixels(enabled)
-        
+        self.set_drag_targets(enabled)
 
-    def _setrOverlayTargetDegreesCb(self,msg):
+    def _setTargetsMultiCb(self,msg):
+        self.msg_if.pub_debug("Got Multi Target  msg" )
         enabled = msg.data
-        self.set_overlay_target_degrees(enabled)
+        self.set_multi_targets(enabled)
 
-    def _setrOverlayTargetMessagesCb(self,msg):
+
+    def _setTargetsFrameCb(self,msg):
+        self.msg_if.pub_debug("Got Targets Frame msg" )
+        self.set_targets_frame(msg.data)
+
+    def _setTargetsTypeCb(self,msg):
+        self.msg_if.pub_debug("Got Targets Display Type msg" )
+        self.set_targets_display_type(msg.data)
+
+    def _setTargetsSizeRatioCb(self,msg):
+        ratio = msg.data
+        self.set_display_size_ratio(ratio)
+
+    def _setTargetsThicknessRatioCb(self,msg):
+        ratio = msg.data
+        self.set_display_thickness_ratio(ratio)
+
+    def _setTargetsTextRatioCb(self,msg):
+        ratio = msg.data
+        self.set_display_text_ratio(ratio)
+
+    def _setTargetsTransparencyRatioCb(self,msg):
+        ratio = msg.data
+        self.set_display_transparency_ratio(ratio)
+
+    def _setTargetsColorRGBCb(self,msg):
+        display_r = msg.r
+        display_g = msg.g
+        display_b = msg.b
+        self.set_targets_color_rgb(display_r,display_g,display_b)
+
+    def _setShowTargetNameCb(self,msg):
         enabled = msg.data
-        self.set_overlay_target_text(enabled)
+        self.set_show_targets_name(enabled)
+
+    def _setShowTargetFrameCb(self,msg):
+        enabled = msg.data
+        self.set_show_targets_frame(enabled)
 
 
+    def _setShowTargetPixelCb(self,msg):
+        enabled = msg.data
+        self.set_show_targets_pixel(enabled)
+
+
+    def _setShowTargetSourceCb(self,msg):
+        enabled = msg.data
+        self.set_show_targets_source(enabled)
+
+    def _setShowTargetSystemCb(self,msg):
+        enabled = msg.data
+        self.set_show_targets_system(enabled)
+
+    def _setShowTargetGlobalCb(self,msg):
+        enabled = msg.data
+        self.set_show_targets_global(enabled)
+
+    def _setShowTargetTextCb(self,msg):
+        enabled = msg.data
+        self.set_show_targets_text(enabled)
+
+
+    def _addTargetCb(self,msg):
+        self.msg_if.pub_debug("Got Add Target Msg: " + str(msg) )
+        target_dict = nepi_sdk.convert_msg2dict(msg)
+        # Positioned by the msg's own lock frame angles
+        self.add_target_degrees(target_dict = target_dict, save_target = False)
 
     def _addTargetDegreesCb(self,msg):
-        self.msg_if.pub_debug("Got Add Target Msg: " + str(msg) )
-        name = msg.name
-        if name != '':
-            name = 'Target'
-        x_deg = msg.x_offset_deg
-        y_deg = msg.y_offset_deg
-       
-        r = msg.r
-        g = msg.g
-        b = msg.b
-        rotate_deg = msg.rotate_deg
-        msg_str = msg.msg_str
-        #self.click_target_enabled = False
-        self.add_target_degs(x_deg, y_deg, name = name, color_rgb = (r,g,b), msg_str = msg_str, rotate_deg = rotate_deg)
+        self.msg_if.pub_debug("Got Add Target Degrees Msg: " + str(msg) )
+        target_dict = nepi_sdk.convert_msg2dict(msg)
+        # ImageTarget yaw_deg and pitch_deg are in its lock frame
+        x_deg = target_dict['yaw_deg']
+        y_deg = target_dict['pitch_deg']
+        self.add_target_degrees(x_deg, y_deg, target_dict = target_dict, save_target = False)
 
     def _removeTargetCb(self,msg):
         name = msg.data
-        #self.click_target_enabled = False
+        #self.click_targets_enabled = False
         self.remove_target(name)
 
 
     def _clearTargetsCb(self,msg):
-        self.click_target_enabled = False
+        self.click_targets_enabled = False
         self.clear_targets()
+
+    def _clearTargetsTypeCb(self,msg):
+        self.clear_targets_type(msg.data)
+
 
     ########################################
     def _setAspectAdjustEnableCb(self,msg):
@@ -5986,6 +5784,27 @@ class ColorImageIF(BaseImageIF):
         return cv2_img
         
 
+
+
+    # def depthMapCb(self,img_msg, args):     
+    #     source_topic = args
+        
+    #     if self.depth_map_dict[source_topic] is None:
+    #          self.msg_if.pub_warn("Depth Map Connected Image Topic : " + source_topic)
+    #     self.msg_if.pub_warn("Get Image Topic set to: " + self.get_source_topic, throttle_s = 5)
+
+    #     # self.imgs_info_dict[source_topic]['img_connected'] = True
+        
+    #     # stamp = img_msg.header.stamp
+    #     # timestamp = copy.deepcopy(float(stamp.to_sec()))
+    #     np_depth_map = nepi_img.rosimg_to_cv2img(img_msg)
+    #     self.depth_map_dict_lock.acquire()
+    #     self.depth_map_dict[source_topic] = np_depth_map
+    #     self.depth_map_dict_lock.release()
+
+    #     self.imgs_info_dict[source_topic]['depth_map_last_connection'] = nepi_utils.get_time()
+    #     self.imgs_info_dict[source_topic]['depth_map_connecting'] = False
+    #     self.imgs_info_dict[source_topic]['depth_map_connected'] = True
 
 
 

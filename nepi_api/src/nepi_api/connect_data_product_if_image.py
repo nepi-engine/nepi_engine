@@ -30,6 +30,7 @@ from nepi_sdk import nepi_utils
 from nepi_sdk import nepi_img
 from nepi_sdk import nepi_nav
 from nepi_sdk import nepi_pc
+from nepi_sdk import nepi_targets
 
 from std_msgs.msg import Empty, Int8, UInt8, UInt32, Int32, Bool, String, Float32, Float64, Header
 from sensor_msgs.msg import Image, PointCloud2
@@ -38,7 +39,7 @@ from nepi_interfaces.msg import SaveDataRate
 from nepi_interfaces.msg import ColorBGR
 from nepi_interfaces.msg import StringArray, UpdateBool, UpdateFloat
 from nepi_interfaces.msg import RangeWindow, ImageMouseEvent
-from nepi_interfaces.msg import ImageCrosshair, ImageTarget
+from nepi_interfaces.msg import ImageTarget, Target
 from nepi_interfaces.msg import ImageStatus
 from nepi_interfaces.msg import NavPose, NavPoseStatus
 from nepi_interfaces.msg import DepthMapStatus
@@ -274,109 +275,23 @@ class ConnectBaseImageIF(ConnectDataProductIF):
                 'qsize': 1,
             },
 
-            # Crosshair overlay controls
-            self.node_if_prefix + 'image_crosshairs_enable': {
-                'namespace': 'unknown',
-                'topic': 'crosshairs_enable',
-                'msg': Bool,
-                'qsize': 1,
-            },
-            self.node_if_prefix + 'image_set_crosshairs_size_ratio': {
-                'namespace': 'unknown',
-                'topic': 'set_crosshairs_size_ratio',
-                'msg': Float32,
-                'qsize': 1,
-            },
-            self.node_if_prefix + 'image_set_crosshairs_thickness_ratio': {
-                'namespace': 'unknown',
-                'topic': 'set_crosshairs_thickness_ratio',
-                'msg': Float32,
-                'qsize': 1,
-            },
-            self.node_if_prefix + 'image_set_crosshairs_text_ratio': {
-                'namespace': 'unknown',
-                'topic': 'set_crosshairs_text_ratio',
-                'msg': Float32,
-                'qsize': 1,
-            },
-            self.node_if_prefix + 'image_set_crosshairs_transparency_ratio': {
-                'namespace': 'unknown',
-                'topic': 'set_crosshairs_transparency_ratio',
-                'msg': Float32,
-                'qsize': 1,
-            },
-            self.node_if_prefix + 'image_set_crosshairs_color_rgb': {
-                'namespace': 'unknown',
-                'topic': 'set_crosshairs_color_rgb',
-                'msg': ColorBGR,
-                'qsize': 1,
-            },
-            self.node_if_prefix + 'image_overlay_crosshair_names': {
-                'namespace': 'unknown',
-                'topic': 'overlay_crosshair_names',
-                'msg': Bool,
-                'qsize': 1,
-            },
-            self.node_if_prefix + 'image_overlay_crosshair_pixels': {
-                'namespace': 'unknown',
-                'topic': 'overlay_crosshair_pixels',
-                'msg': Bool,
-                'qsize': 1,
-            },
-            self.node_if_prefix + 'image_overlay_crosshair_degrees': {
-                'namespace': 'unknown',
-                'topic': 'overlay_crosshair_degrees',
-                'msg': Bool,
-                'qsize': 1,
-            },
-            self.node_if_prefix + 'image_overlay_crosshair_text': {
-                'namespace': 'unknown',
-                'topic': 'overlay_crosshair_text',
-                'msg': Bool,
-                'qsize': 1,
-            },
-            self.node_if_prefix + 'image_click_crosshair_enable': {
-                'namespace': 'unknown',
-                'topic': 'click_crosshair_enable',
-                'msg': Bool,
-                'qsize': 1,
-            },
-            self.node_if_prefix + 'image_add_crosshair_pixel': {
-                'namespace': 'unknown',
-                'topic': 'add_crosshair_pixel',
-                'msg': ImageCrosshair,
-                'qsize': 1,
-            },
-            self.node_if_prefix + 'image_add_crosshair_ratios': {
-                'namespace': 'unknown',
-                'topic': 'add_crosshair_ratios',
-                'msg': ImageCrosshair,
-                'qsize': 1,
-            },
-            self.node_if_prefix + 'image_add_crosshair_degree_offsets': {
-                'namespace': 'unknown',
-                'topic': 'add_crosshair_degree_offsets',
-                'msg': ImageCrosshair,
-                'qsize': 1,
-            },
-            self.node_if_prefix + 'image_remove_crosshair': {
-                'namespace': 'unknown',
-                'topic': 'remove_crosshair',
-                'msg': String,
-                'qsize': 1,
-            },
-            self.node_if_prefix + 'image_clear_crosshairs': {
-                'namespace': 'unknown',
-                'topic': 'clear_crosshairs',
-                'msg': Empty,
-                'qsize': 1,
-            },
-
             # Target overlay controls
             self.node_if_prefix + 'image_targets_enable': {
                 'namespace': 'unknown',
                 'topic': 'targets_enable',
                 'msg': Bool,
+                'qsize': 1,
+            },
+            self.node_if_prefix + 'image_set_targets_frame': {
+                'namespace': 'unknown',
+                'topic': 'set_targets_frame',
+                'msg': String,
+                'qsize': 1,
+            },
+            self.node_if_prefix + 'image_set_targets_type': {
+                'namespace': 'unknown',
+                'topic': 'set_targets_type',
+                'msg': String,
                 'qsize': 1,
             },
             self.node_if_prefix + 'image_set_targets_size_ratio': {
@@ -409,52 +324,76 @@ class ConnectBaseImageIF(ConnectDataProductIF):
                 'msg': ColorBGR,
                 'qsize': 1,
             },
-            self.node_if_prefix + 'image_overlay_target_names': {
+            self.node_if_prefix + 'image_show_targets_name': {
                 'namespace': 'unknown',
-                'topic': 'overlay_target_names',
+                'topic': 'show_targets_name',
                 'msg': Bool,
                 'qsize': 1,
             },
-            self.node_if_prefix + 'image_overlay_target_pixels': {
+            self.node_if_prefix + 'image_show_targets_frame': {
                 'namespace': 'unknown',
-                'topic': 'overlay_target_pixels',
+                'topic': 'show_targets_frame',
                 'msg': Bool,
                 'qsize': 1,
             },
-            self.node_if_prefix + 'image_overlay_target_degrees': {
+            self.node_if_prefix + 'image_show_targets_pixel': {
                 'namespace': 'unknown',
-                'topic': 'overlay_target_degrees',
+                'topic': 'show_targets_pixel',
                 'msg': Bool,
                 'qsize': 1,
             },
-            self.node_if_prefix + 'image_overlay_target_text': {
+            self.node_if_prefix + 'image_show_targets_source': {
                 'namespace': 'unknown',
-                'topic': 'overlay_target_text',
+                'topic': 'show_targets_source',
                 'msg': Bool,
                 'qsize': 1,
             },
-            self.node_if_prefix + 'image_click_target_enable': {
+            self.node_if_prefix + 'image_show_targets_system': {
                 'namespace': 'unknown',
-                'topic': 'click_target_enable',
+                'topic': 'show_targets_system',
                 'msg': Bool,
                 'qsize': 1,
             },
-            self.node_if_prefix + 'image_add_target_pixel': {
+            self.node_if_prefix + 'image_show_targets_global': {
                 'namespace': 'unknown',
-                'topic': 'add_target_pixel',
+                'topic': 'show_targets_global',
+                'msg': Bool,
+                'qsize': 1,
+            },
+            self.node_if_prefix + 'image_show_targets_text': {
+                'namespace': 'unknown',
+                'topic': 'show_targets_text',
+                'msg': Bool,
+                'qsize': 1,
+            },
+            self.node_if_prefix + 'image_click_targets_enable': {
+                'namespace': 'unknown',
+                'topic': 'click_targets_enable',
+                'msg': Bool,
+                'qsize': 1,
+            },
+            self.node_if_prefix + 'image_drag_targets_enable': {
+                'namespace': 'unknown',
+                'topic': 'drag_targets_enable',
+                'msg': Bool,
+                'qsize': 1,
+            },
+            self.node_if_prefix + 'image_multi_targets_enable': {
+                'namespace': 'unknown',
+                'topic': 'multi_targets_enable',
+                'msg': Bool,
+                'qsize': 1,
+            },
+            self.node_if_prefix + 'image_add_target_degrees': {
+                'namespace': 'unknown',
+                'topic': 'add_target_degrees',
                 'msg': ImageTarget,
                 'qsize': 1,
             },
-            self.node_if_prefix + 'image_add_target_ratios': {
+            self.node_if_prefix + 'image_add_target': {
                 'namespace': 'unknown',
-                'topic': 'add_target_ratios',
-                'msg': ImageTarget,
-                'qsize': 1,
-            },
-            self.node_if_prefix + 'image_add_target_degree_offsets': {
-                'namespace': 'unknown',
-                'topic': 'add_target_degree_offsets',
-                'msg': ImageTarget,
+                'topic': 'add_target',
+                'msg': Target,
                 'qsize': 1,
             },
             self.node_if_prefix + 'image_remove_target': {
@@ -467,6 +406,12 @@ class ConnectBaseImageIF(ConnectDataProductIF):
                 'namespace': 'unknown',
                 'topic': 'clear_targets',
                 'msg': Empty,
+                'qsize': 1,
+            },
+            self.node_if_prefix + 'image_clear_targets_type': {
+                'namespace': 'unknown',
+                'topic': 'clear_targets_type',
+                'msg': String,
                 'qsize': 1,
             },
 
@@ -1058,229 +1003,6 @@ class ConnectBaseImageIF(ConnectDataProductIF):
             return False
         return self.node_if.publish_pub(self.node_if_prefix + 'image_clear_overlay_text_list', Empty())
 
-    # Crosshair overlay controls
-
-    def set_crosshairs_enable(self, enable):
-        """Enable or disable the crosshair overlays.
-
-        Args:
-            enable (bool): True to draw the crosshair overlays, False to hide them.
-
-        Returns:
-            bool: True if the command was published, False if there is no node
-                interface or no connected source.
-        """
-        if self.node_if is None or self.connected == False:
-            return False
-        return self.node_if.publish_pub(self.node_if_prefix + 'image_crosshairs_enable', Bool(enable))
-
-    def set_crosshairs_size_ratio(self, ratio):
-        """Set the crosshair size ratio.
-
-        Args:
-            ratio (float): Crosshair size as a 0.0-1.0 ratio.
-
-        Returns:
-            bool: True if the command was published, False if there is no node
-                interface or no connected source.
-        """
-        if self.node_if is None or self.connected == False:
-            return False
-        return self.node_if.publish_pub(self.node_if_prefix + 'image_set_crosshairs_size_ratio', Float32(ratio))
-
-    def set_crosshairs_thickness_ratio(self, ratio):
-        """Set the crosshair line thickness ratio.
-
-        Args:
-            ratio (float): Crosshair line thickness as a 0.0-1.0 ratio.
-
-        Returns:
-            bool: True if the command was published, False if there is no node
-                interface or no connected source.
-        """
-        if self.node_if is None or self.connected == False:
-            return False
-        return self.node_if.publish_pub(self.node_if_prefix + 'image_set_crosshairs_thickness_ratio', Float32(ratio))
-
-    def set_crosshairs_text_ratio(self, ratio):
-        """Set the crosshair label text size ratio.
-
-        Args:
-            ratio (float): Crosshair label text size as a 0.0-1.0 ratio.
-
-        Returns:
-            bool: True if the command was published, False if there is no node
-                interface or no connected source.
-        """
-        if self.node_if is None or self.connected == False:
-            return False
-        return self.node_if.publish_pub(self.node_if_prefix + 'image_set_crosshairs_text_ratio', Float32(ratio))
-
-    def set_crosshairs_transparency_ratio(self, ratio):
-        """Set the crosshair transparency ratio.
-
-        Args:
-            ratio (float): Crosshair transparency as a 0.0-1.0 ratio.
-
-        Returns:
-            bool: True if the command was published, False if there is no node
-                interface or no connected source.
-        """
-        if self.node_if is None or self.connected == False:
-            return False
-        return self.node_if.publish_pub(self.node_if_prefix + 'image_set_crosshairs_transparency_ratio', Float32(ratio))
-
-    def set_crosshairs_color_rgb(self, color_msg):
-        """Set the crosshair overlay color.
-
-        Args:
-            color_msg (ColorBGR): A ColorBGR msg carrying the crosshair color.
-
-        Returns:
-            bool: True if the command was published, False if there is no node
-                interface or no connected source.
-        """
-        if self.node_if is None or self.connected == False:
-            return False
-        return self.node_if.publish_pub(self.node_if_prefix + 'image_set_crosshairs_color_rgb', color_msg)
-
-    def set_overlay_crosshair_names(self, enable):
-        """Enable or disable crosshair name labels.
-
-        Args:
-            enable (bool): True to label crosshairs with their names, False to omit the labels.
-
-        Returns:
-            bool: True if the command was published, False if there is no node
-                interface or no connected source.
-        """
-        if self.node_if is None or self.connected == False:
-            return False
-        return self.node_if.publish_pub(self.node_if_prefix + 'image_overlay_crosshair_names', Bool(enable))
-
-    def set_overlay_crosshair_pixels(self, enable):
-        """Enable or disable crosshair pixel coordinate labels.
-
-        Args:
-            enable (bool): True to label crosshairs with their pixel coordinates, False to omit them.
-
-        Returns:
-            bool: True if the command was published, False if there is no node
-                interface or no connected source.
-        """
-        if self.node_if is None or self.connected == False:
-            return False
-        return self.node_if.publish_pub(self.node_if_prefix + 'image_overlay_crosshair_pixels', Bool(enable))
-
-    def set_overlay_crosshair_degrees(self, enable):
-        """Enable or disable crosshair degree offset labels.
-
-        Args:
-            enable (bool): True to label crosshairs with their degree offsets, False to omit them.
-
-        Returns:
-            bool: True if the command was published, False if there is no node
-                interface or no connected source.
-        """
-        if self.node_if is None or self.connected == False:
-            return False
-        return self.node_if.publish_pub(self.node_if_prefix + 'image_overlay_crosshair_degrees', Bool(enable))
-
-    def set_overlay_crosshair_text(self, enable):
-        """Enable or disable crosshair message labels.
-
-        Args:
-            enable (bool): True to label crosshairs with their message strings, False to omit them.
-
-        Returns:
-            bool: True if the command was published, False if there is no node
-                interface or no connected source.
-        """
-        if self.node_if is None or self.connected == False:
-            return False
-        return self.node_if.publish_pub(self.node_if_prefix + 'image_overlay_crosshair_text', Bool(enable))
-
-    def set_click_crosshair(self, enable):
-        """Enable or disable click-driven crosshair placement.
-
-        Args:
-            enable (bool): True to enable click-to-place crosshairs, False to disable it.
-
-        Returns:
-            bool: True if the command was published, False if there is no node
-                interface or no connected source.
-        """
-        if self.node_if is None or self.connected == False:
-            return False
-        return self.node_if.publish_pub(self.node_if_prefix + 'image_click_crosshair_enable', Bool(enable))
-
-    def add_crosshair_pixel(self, crosshair_msg):
-        """Add a crosshair positioned by pixel coordinates.
-
-        Args:
-            crosshair_msg (ImageCrosshair): An ImageCrosshair msg whose x_pixel and y_pixel fields locate the crosshair.
-
-        Returns:
-            bool: True if the command was published, False if there is no node
-                interface or no connected source.
-        """
-        if self.node_if is None or self.connected == False:
-            return False
-        return self.node_if.publish_pub(self.node_if_prefix + 'image_add_crosshair_pixel', crosshair_msg)
-
-    def add_crosshair_ratios(self, crosshair_msg):
-        """Add a crosshair positioned by image ratios.
-
-        Args:
-            crosshair_msg (ImageCrosshair): An ImageCrosshair msg whose x_ratio and y_ratio fields locate the crosshair.
-
-        Returns:
-            bool: True if the command was published, False if there is no node
-                interface or no connected source.
-        """
-        if self.node_if is None or self.connected == False:
-            return False
-        return self.node_if.publish_pub(self.node_if_prefix + 'image_add_crosshair_ratios', crosshair_msg)
-
-    def add_crosshair_degree_offsets(self, crosshair_msg):
-        """Add a crosshair positioned by degree offsets from image center.
-
-        Args:
-            crosshair_msg (ImageCrosshair): An ImageCrosshair msg whose x_offset_deg and y_offset_deg fields locate the crosshair.
-
-        Returns:
-            bool: True if the command was published, False if there is no node
-                interface or no connected source.
-        """
-        if self.node_if is None or self.connected == False:
-            return False
-        return self.node_if.publish_pub(self.node_if_prefix + 'image_add_crosshair_degree_offsets', crosshair_msg)
-
-    def remove_crosshair(self, name):
-        """Remove a named crosshair.
-
-        Args:
-            name (str): Name of the crosshair to remove.
-
-        Returns:
-            bool: True if the command was published, False if there is no node
-                interface or no connected source.
-        """
-        if self.node_if is None or self.connected == False:
-            return False
-        return self.node_if.publish_pub(self.node_if_prefix + 'image_remove_crosshair', String(name))
-
-    def clear_crosshairs(self):
-        """Remove every crosshair from the connected image source.
-
-        Returns:
-            bool: True if the command was published, False if there is no node
-                interface or no connected source.
-        """
-        if self.node_if is None or self.connected == False:
-            return False
-        return self.node_if.publish_pub(self.node_if_prefix + 'image_clear_crosshairs', Empty())
-
     # Target overlay controls
 
     def set_targets_enable(self, enable):
@@ -1296,6 +1018,40 @@ class ConnectBaseImageIF(ConnectDataProductIF):
         if self.node_if is None or self.connected == False:
             return False
         return self.node_if.publish_pub(self.node_if_prefix + 'image_targets_enable', Bool(enable))
+
+    def set_targets_frame(self, frame):
+        """Set the frame new targets are locked to.
+
+        A target keeps the lock frame it was made with, so this changes only
+        targets made after it.
+
+        Args:
+            frame (str): One of nepi_targets.TARGET_FRAME_OPTIONS.
+
+        Returns:
+            bool: True if the command was published, False if there is no node
+                interface or no connected source.
+        """
+        if self.node_if is None or self.connected == False:
+            return False
+        return self.node_if.publish_pub(self.node_if_prefix + 'image_set_targets_frame', String(frame))
+
+    def set_targets_display_type(self, display_type):
+        """Select the target style.
+
+        New click and drag targets are drawn in the selected style, and the
+        targets display setters change the selected style's settings.
+
+        Args:
+            display_type (str): One of nepi_targets.TARGET_DISPLAY_TYPE_OPTIONS.
+
+        Returns:
+            bool: True if the command was published, False if there is no node
+                interface or no connected source.
+        """
+        if self.node_if is None or self.connected == False:
+            return False
+        return self.node_if.publish_pub(self.node_if_prefix + 'image_set_targets_type', String(display_type))
 
     def set_targets_size_ratio(self, ratio):
         """Set the target size ratio.
@@ -1367,11 +1123,11 @@ class ConnectBaseImageIF(ConnectDataProductIF):
             return False
         return self.node_if.publish_pub(self.node_if_prefix + 'image_set_targets_color_rgb', color_msg)
 
-    def set_overlay_target_names(self, enable):
-        """Enable or disable target name labels.
+    def set_show_targets_name(self, enabled):
+        """Show or hide target names for the selected style.
 
         Args:
-            enable (bool): True to label targets with their names, False to omit the labels.
+            enabled (bool): True to show target names, False to hide them.
 
         Returns:
             bool: True if the command was published, False if there is no node
@@ -1379,13 +1135,13 @@ class ConnectBaseImageIF(ConnectDataProductIF):
         """
         if self.node_if is None or self.connected == False:
             return False
-        return self.node_if.publish_pub(self.node_if_prefix + 'image_overlay_target_names', Bool(enable))
+        return self.node_if.publish_pub(self.node_if_prefix + 'image_show_targets_name', Bool(enabled))
 
-    def set_overlay_target_pixels(self, enable):
-        """Enable or disable target pixel coordinate labels.
+    def set_show_targets_frame(self, enabled):
+        """Show or hide each target's lock frame for the selected style.
 
         Args:
-            enable (bool): True to label targets with their pixel coordinates, False to omit them.
+            enabled (bool): True to show the lock frame, False to hide it.
 
         Returns:
             bool: True if the command was published, False if there is no node
@@ -1393,13 +1149,13 @@ class ConnectBaseImageIF(ConnectDataProductIF):
         """
         if self.node_if is None or self.connected == False:
             return False
-        return self.node_if.publish_pub(self.node_if_prefix + 'image_overlay_target_pixels', Bool(enable))
+        return self.node_if.publish_pub(self.node_if_prefix + 'image_show_targets_frame', Bool(enabled))
 
-    def set_overlay_target_degrees(self, enable):
-        """Enable or disable target degree offset labels.
+    def set_show_targets_pixel(self, enabled):
+        """Show or hide target pixel locations for the selected style.
 
         Args:
-            enable (bool): True to label targets with their degree offsets, False to omit them.
+            enabled (bool): True to show pixel locations, False to hide them.
 
         Returns:
             bool: True if the command was published, False if there is no node
@@ -1407,13 +1163,13 @@ class ConnectBaseImageIF(ConnectDataProductIF):
         """
         if self.node_if is None or self.connected == False:
             return False
-        return self.node_if.publish_pub(self.node_if_prefix + 'image_overlay_target_degrees', Bool(enable))
+        return self.node_if.publish_pub(self.node_if_prefix + 'image_show_targets_pixel', Bool(enabled))
 
-    def set_overlay_target_text(self, enable):
-        """Enable or disable target message labels.
+    def set_show_targets_source(self, enabled):
+        """Show or hide source frame angles for the selected style.
 
         Args:
-            enable (bool): True to label targets with their message strings, False to omit them.
+            enabled (bool): True to show source frame data, False to hide it.
 
         Returns:
             bool: True if the command was published, False if there is no node
@@ -1421,13 +1177,13 @@ class ConnectBaseImageIF(ConnectDataProductIF):
         """
         if self.node_if is None or self.connected == False:
             return False
-        return self.node_if.publish_pub(self.node_if_prefix + 'image_overlay_target_text', Bool(enable))
+        return self.node_if.publish_pub(self.node_if_prefix + 'image_show_targets_source', Bool(enabled))
 
-    def set_click_target(self, enable):
-        """Enable or disable click-driven target placement.
+    def set_show_targets_system(self, enabled):
+        """Show or hide system frame angles for the selected style.
 
         Args:
-            enable (bool): True to enable click-to-place targets, False to disable it.
+            enabled (bool): True to show system frame data, False to hide it.
 
         Returns:
             bool: True if the command was published, False if there is no node
@@ -1435,13 +1191,13 @@ class ConnectBaseImageIF(ConnectDataProductIF):
         """
         if self.node_if is None or self.connected == False:
             return False
-        return self.node_if.publish_pub(self.node_if_prefix + 'image_click_target_enable', Bool(enable))
+        return self.node_if.publish_pub(self.node_if_prefix + 'image_show_targets_system', Bool(enabled))
 
-    def add_target_pixel(self, target_msg):
-        """Add a target positioned by pixel coordinates.
+    def set_show_targets_global(self, enabled):
+        """Show or hide global frame angles for the selected style.
 
         Args:
-            target_msg (ImageTarget): An ImageTarget msg whose x_pixel and y_pixel fields locate the target.
+            enabled (bool): True to show global frame data, False to hide it.
 
         Returns:
             bool: True if the command was published, False if there is no node
@@ -1449,13 +1205,13 @@ class ConnectBaseImageIF(ConnectDataProductIF):
         """
         if self.node_if is None or self.connected == False:
             return False
-        return self.node_if.publish_pub(self.node_if_prefix + 'image_add_target_pixel', target_msg)
+        return self.node_if.publish_pub(self.node_if_prefix + 'image_show_targets_global', Bool(enabled))
 
-    def add_target_ratios(self, target_msg):
-        """Add a target positioned by image ratios.
+    def set_show_targets_text(self, enabled):
+        """Show or hide target messages for the selected style.
 
         Args:
-            target_msg (ImageTarget): An ImageTarget msg whose x_ratio and y_ratio fields locate the target.
+            enabled (bool): True to show target messages, False to hide them.
 
         Returns:
             bool: True if the command was published, False if there is no node
@@ -1463,13 +1219,13 @@ class ConnectBaseImageIF(ConnectDataProductIF):
         """
         if self.node_if is None or self.connected == False:
             return False
-        return self.node_if.publish_pub(self.node_if_prefix + 'image_add_target_ratios', target_msg)
+        return self.node_if.publish_pub(self.node_if_prefix + 'image_show_targets_text', Bool(enabled))
 
-    def add_target_degree_offsets(self, target_msg):
-        """Add a target positioned by degree offsets from image center.
+    def set_click_targets(self, enabled):
+        """Enable or disable adding a target with a click on the image.
 
         Args:
-            target_msg (ImageTarget): An ImageTarget msg whose x_offset_deg and y_offset_deg fields locate the target.
+            enabled (bool): True to add a target on each click, False to stop.
 
         Returns:
             bool: True if the command was published, False if there is no node
@@ -1477,7 +1233,90 @@ class ConnectBaseImageIF(ConnectDataProductIF):
         """
         if self.node_if is None or self.connected == False:
             return False
-        return self.node_if.publish_pub(self.node_if_prefix + 'image_add_target_degree_offsets', target_msg)
+        return self.node_if.publish_pub(self.node_if_prefix + 'image_click_targets_enable', Bool(enabled))
+
+    def set_drag_targets(self, enabled):
+        """Enable or disable adding a target by dragging a box on the image.
+
+        Args:
+            enabled (bool): True to add a target for each drag, False to stop.
+
+        Returns:
+            bool: True if the command was published, False if there is no node
+                interface or no connected source.
+        """
+        if self.node_if is None or self.connected == False:
+            return False
+        return self.node_if.publish_pub(self.node_if_prefix + 'image_drag_targets_enable', Bool(enabled))
+
+    def set_multi_targets(self, enabled):
+        """Allow more than one click or drag target of the same style.
+
+        With multi off, a new click or drag target replaces the image targets of its style.
+
+        Args:
+            enabled (bool): True to keep adding targets of a style, False for one per style.
+
+        Returns:
+            bool: True if the command was published, False if there is no node
+                interface or no connected source.
+        """
+        if self.node_if is None or self.connected == False:
+            return False
+        return self.node_if.publish_pub(self.node_if_prefix + 'image_multi_targets_enable', Bool(enabled))
+
+    def add_target_degrees(self, x_deg = None, y_deg = None, target_dict = None):
+        """Add a target, or replace the one with the same name.
+
+        Fields the target dict leaves unset are filled from the image's targets
+        controls: an empty name gets the next free name of its style, an unknown
+        style gets the selected style, an unknown lock frame the selected frame.
+        A target without display settings (size, thickness and text ratios all 0)
+        follows its style's settings. Targets added over this topic are not kept
+        in the image's saved config.
+
+        Args:
+            x_deg (float, optional): Yaw in the target's lock frame, deg, positive left. Defaults to None, which keeps the target dict's own yaw_deg.
+            y_deg (float, optional): Pitch in the target's lock frame, deg, positive down. Defaults to None, which keeps the target dict's own pitch_deg.
+            target_dict (dict, optional): ImageTarget fields (name, lock_frame, yaw_deg, pitch_deg, range_m, display_* and show_*). Defaults to None.
+
+        Returns:
+            bool: True if the command was published, False if there is no node
+                interface or no connected source.
+        """
+        if self.node_if is None or self.connected == False:
+            return False
+        if target_dict is None:
+            target_dict = dict()
+        target_dict = copy.deepcopy(target_dict)
+        if x_deg is not None and y_deg is not None:
+            target_dict['yaw_deg'] = x_deg
+            target_dict['pitch_deg'] = y_deg
+        target_msg = nepi_sdk.convert_dict2msg('nepi_interfaces/ImageTarget', target_dict, ImageTarget())
+        if target_msg is None:
+            return False
+        return self.node_if.publish_pub(self.node_if_prefix + 'image_add_target_degrees', target_msg)
+
+    def add_target(self, target_dict):
+        """Add a target positioned by its own lock frame angles, or replace the one with the same name.
+
+        The image fills unset fields as add_target_degrees does. Targets added
+        over this topic are not kept in the image's saved config.
+
+        Args:
+            target_dict (dict): Target fields (nepi_targets.BLANK_TARGET_DICT keys). Its
+                <lock_frame>_yaw_deg and <lock_frame>_pitch_deg entries locate the target.
+
+        Returns:
+            bool: True if the command was published, False if there is no node
+                interface or no connected source.
+        """
+        if self.node_if is None or self.connected == False:
+            return False
+        target_msg = nepi_targets.convert_target_dict2msg(target_dict)
+        if target_msg is None:
+            return False
+        return self.node_if.publish_pub(self.node_if_prefix + 'image_add_target', target_msg)
 
     def remove_target(self, name):
         """Remove a named target.
@@ -1503,6 +1342,20 @@ class ConnectBaseImageIF(ConnectDataProductIF):
         if self.node_if is None or self.connected == False:
             return False
         return self.node_if.publish_pub(self.node_if_prefix + 'image_clear_targets', Empty())
+
+    def clear_targets_type(self, display_type):
+        """Remove every target drawn in one style.
+
+        Args:
+            display_type (str): One of nepi_targets.TARGET_DISPLAY_TYPE_OPTIONS.
+
+        Returns:
+            bool: True if the command was published, False if there is no node
+                interface or no connected source.
+        """
+        if self.node_if is None or self.connected == False:
+            return False
+        return self.node_if.publish_pub(self.node_if_prefix + 'image_clear_targets_type', String(display_type))
 
     # Aspect and stream controls
 
@@ -2362,184 +2215,22 @@ class ConnectImagesAllIF:
                 'msg': Empty,
                 'qsize': 1,
             },
-            'all_crosshairs_enable': {
-                'namespace': self.all_namespace,
-                'topic': 'crosshairs_enable',
-                'msg': Bool,
-                'qsize': 1,
-            },
-            'all_crosshairs_size_ratio': {
-                'namespace': self.all_namespace,
-                'topic': 'set_crosshairs_size_ratio',
-                'msg': Float32,
-                'qsize': 1,
-            },
-            'all_crosshairs_thickness_ratio': {
-                'namespace': self.all_namespace,
-                'topic': 'set_crosshairs_thickness_ratio',
-                'msg': Float32,
-                'qsize': 1,
-            },
-            'all_crosshairs_text_ratio': {
-                'namespace': self.all_namespace,
-                'topic': 'set_crosshairs_text_ratio',
-                'msg': Float32,
-                'qsize': 1,
-            },
-            'all_crosshairs_transparency_ratio': {
-                'namespace': self.all_namespace,
-                'topic': 'set_crosshairs_transparency_ratio',
-                'msg': Float32,
-                'qsize': 1,
-            },
-            'all_crosshairs_color_rgb': {
-                'namespace': self.all_namespace,
-                'topic': 'set_crosshairs_color_rgb',
-                'msg': ColorBGR,
-                'qsize': 1,
-            },
-            'all_overlay_crosshair_names': {
-                'namespace': self.all_namespace,
-                'topic': 'overlay_crosshair_names',
-                'msg': Bool,
-                'qsize': 1,
-            },
-            'all_overlay_crosshair_pixels': {
-                'namespace': self.all_namespace,
-                'topic': 'overlay_crosshair_pixels',
-                'msg': Bool,
-                'qsize': 1,
-            },
-            'all_overlay_crosshair_degrees': {
-                'namespace': self.all_namespace,
-                'topic': 'overlay_crosshair_degrees',
-                'msg': Bool,
-                'qsize': 1,
-            },
-            'all_overlay_crosshair_text': {
-                'namespace': self.all_namespace,
-                'topic': 'overlay_crosshair_text',
-                'msg': Bool,
-                'qsize': 1,
-            },
-            # 'all_click_crosshair_enable': {
-            #     'namespace': self.all_namespace,
-            #     'topic': 'click_crosshair_enable',
-            #     'msg': Bool,
-            #     'qsize': 1,
-            # },
-            # 'all_add_crosshair_pixel': {
-            #     'namespace': self.all_namespace,
-            #     'topic': 'add_crosshair_pixel',
-            #     'msg': ImageCrosshair,
-            #     'qsize': 1,
-            # },
-            'all_add_crosshair_ratios': {
-                'namespace': self.all_namespace,
-                'topic': 'add_crosshair_ratios',
-                'msg': ImageCrosshair,
-                'qsize': 1,
-            },
-            'all_add_crosshair_degree_offsets': {
-                'namespace': self.all_namespace,
-                'topic': 'add_crosshair_degree_offsets',
-                'msg': ImageCrosshair,
-                'qsize': 1,
-            },
-            'all_remove_crosshair': {
-                'namespace': self.all_namespace,
-                'topic': 'remove_crosshair',
-                'msg': String,
-                'qsize': 1,
-            },
-            'all_clear_crosshairs': {
-                'namespace': self.all_namespace,
-                'topic': 'clear_crosshairs',
-                'msg': Empty,
-                'qsize': 1,
-            },
             'all_targets_enable': {
                 'namespace': self.all_namespace,
                 'topic': 'targets_enable',
                 'msg': Bool,
                 'qsize': 1,
             },
-            'all_targets_size_ratio': {
+            'all_add_target_degrees': {
                 'namespace': self.all_namespace,
-                'topic': 'set_targets_size_ratio',
-                'msg': Float32,
-                'qsize': 1,
-            },
-            'all_targets_thickness_ratio': {
-                'namespace': self.all_namespace,
-                'topic': 'set_targets_thickness_ratio',
-                'msg': Float32,
-                'qsize': 1,
-            },
-            'all_targets_text_ratio': {
-                'namespace': self.all_namespace,
-                'topic': 'set_targets_text_ratio',
-                'msg': Float32,
-                'qsize': 1,
-            },
-            'all_targets_transparency_ratio': {
-                'namespace': self.all_namespace,
-                'topic': 'set_targets_transparency_ratio',
-                'msg': Float32,
-                'qsize': 1,
-            },
-            'all_targets_color_rgb': {
-                'namespace': self.all_namespace,
-                'topic': 'set_targets_color_rgb',
-                'msg': ColorBGR,
-                'qsize': 1,
-            },
-            'all_overlay_target_names': {
-                'namespace': self.all_namespace,
-                'topic': 'overlay_target_names',
-                'msg': Bool,
-                'qsize': 1,
-            },
-            'all_overlay_target_pixels': {
-                'namespace': self.all_namespace,
-                'topic': 'overlay_target_pixels',
-                'msg': Bool,
-                'qsize': 1,
-            },
-            'all_overlay_target_degrees': {
-                'namespace': self.all_namespace,
-                'topic': 'overlay_target_degrees',
-                'msg': Bool,
-                'qsize': 1,
-            },
-            'all_overlay_target_text': {
-                'namespace': self.all_namespace,
-                'topic': 'overlay_target_text',
-                'msg': Bool,
-                'qsize': 1,
-            },
-            # 'all_click_target_enable': {
-            #     'namespace': self.all_namespace,
-            #     'topic': 'click_target_enable',
-            #     'msg': Bool,
-            #     'qsize': 1,
-            # },
-            # 'all_add_target_pixel': {
-            #     'namespace': self.all_namespace,
-            #     'topic': 'add_target_pixel',
-            #     'msg': ImageTarget,
-            #     'qsize': 1,
-            # },
-            'all_add_target_ratios': {
-                'namespace': self.all_namespace,
-                'topic': 'add_target_ratios',
+                'topic': 'add_target_degrees',
                 'msg': ImageTarget,
                 'qsize': 1,
             },
-            'all_add_target_degree_offsets': {
+            'all_add_target': {
                 'namespace': self.all_namespace,
-                'topic': 'add_target_degree_offsets',
-                'msg': ImageTarget,
+                'topic': 'add_target',
+                'msg': Target,
                 'qsize': 1,
             },
             'all_remove_target': {
@@ -2859,194 +2550,6 @@ class ConnectImagesAllIF:
         self.node_if.publish_pub(pub_name, msg)
 
     #################
-    ## Image Crosshair Overlays
-    def set_crosshairs_enable(self, enable):
-        """Enable or disable crosshair overlays on every IDX image output.
-
-        Args:
-            enable (bool): True to overlay crosshairs, False to hide them.
-        """
-        pub_name = 'all_crosshairs_enable'
-        msg = enable
-        self.node_if.publish_pub(pub_name, msg)
-
-    def set_crosshairs_size_ratio(self, size_ratio):
-        """Set the crosshair size on every IDX image output.
-
-        Args:
-            size_ratio (float): Desired crosshair size as a ratio from 0.0 to 1.0.
-        """
-        pub_name = 'all_crosshairs_size_ratio'
-        msg = size_ratio
-        self.node_if.publish_pub(pub_name, msg)
-
-    def set_crosshairs_thickness_ratio(self, thickness_ratio):
-        """Set the crosshair line thickness on every IDX image output.
-
-        Args:
-            thickness_ratio (float): Desired line thickness as a ratio from 0.0 to 1.0.
-        """
-        pub_name = 'all_crosshairs_thickness_ratio'
-        msg = thickness_ratio
-        self.node_if.publish_pub(pub_name, msg)
-
-    def set_crosshairs_text_ratio(self, text_ratio):
-        """Set the crosshair label text size on every IDX image output.
-
-        Args:
-            text_ratio (float): Desired label text size as a ratio from 0.0 to 1.0.
-        """
-        pub_name = 'all_crosshairs_text_ratio'
-        msg = text_ratio
-        self.node_if.publish_pub(pub_name, msg)
-
-    def set_crosshairs_transparency_ratio(self, transparency_ratio):
-        """Set the crosshair transparency on every IDX image output.
-
-        Args:
-            transparency_ratio (float): Transparency as a ratio from 0.0 (opaque) to 1.0 (invisible).
-        """
-        pub_name = 'all_crosshairs_transparency_ratio'
-        msg = transparency_ratio
-        self.node_if.publish_pub(pub_name, msg)
-
-    def set_crosshairs_color_rgb(self, color_rgb = (0,255,0)):
-        """Set the crosshair color on every IDX image output.
-
-        Args:
-            color_rgb (tuple): Three-element (r, g, b) color, each component 0-255.
-        """
-        pub_name = 'all_crosshairs_color_rgb'
-        msg = ColorBGR()
-        msg.r = color_rgb[0]
-        msg.g = color_rgb[1]
-        msg.b = color_rgb[2]
-        self.node_if.publish_pub(pub_name, msg)
-
-    def set_overlay_crosshair_names(self, enable):
-        """Enable or disable crosshair name labels on every IDX image output.
-
-        Args:
-            enable (bool): True to overlay crosshair names, False to hide them.
-        """
-        pub_name = 'all_overlay_crosshair_names'
-        msg = enable
-        self.node_if.publish_pub(pub_name, msg)
-
-    def set_overlay_crosshair_pixels(self, enable):
-        """Enable or disable crosshair pixel coordinate labels on every IDX image output.
-
-        Args:
-            enable (bool): True to overlay crosshair pixel coordinates, False to hide them.
-        """
-        pub_name = 'all_overlay_crosshair_pixels'
-        msg = enable
-        self.node_if.publish_pub(pub_name, msg)
-
-    def set_overlay_crosshair_degrees(self, enable):
-        """Enable or disable crosshair degree coordinate labels on every IDX image output.
-
-        Args:
-            enable (bool): True to overlay crosshair degree coordinates, False to hide them.
-        """
-        pub_name = 'all_overlay_crosshair_degrees'
-        msg = enable
-        self.node_if.publish_pub(pub_name, msg)
-
-    def set_overlay_crosshair_text(self, enable):
-        """Enable or disable crosshair messages coordinate labels on every IDX image output.
-
-        Args:
-            enable (bool): True to overlay crosshair messages coordinates, False to hide them.
-        """
-        pub_name = 'all_overlay_crosshair_text'
-        msg = enable
-        self.node_if.publish_pub(pub_name, msg)
-
-    def set_click_crosshair_enable(self, enable):
-        """Enable or disable adding a crosshair at the clicked location on every IDX image.
-
-        Args:
-            enable (bool): True to add a crosshair on image click, False to disable it.
-        """
-        pub_name = 'all_click_crosshair_enable'
-        msg = enable
-        self.node_if.publish_pub(pub_name, msg)
-
-    def add_crosshair_pixel(self, name, x_pixel, y_pixel, color_rgb = (0,255,0), msg_str = ''):
-        """Add a named crosshair at a pixel location on every IDX image output.
-
-        Args:
-            name (str): Identifier for the crosshair.
-            x_pixel (int): Horizontal pixel location of the crosshair from the image left edge.
-            y_pixel (int): Vertical pixel location of the crosshair from the image top edge.
-        """
-        pub_name = 'all_add_crosshair_pixel'
-        msg = ImageCrosshair()
-        msg.name = name
-        msg.x_pixel = x_pixel
-        msg.y_pixel = y_pixel
-        msg.r = color_rgb[0]
-        msg.g = color_rgb[1]
-        msg.b = color_rgb[2]
-        msg.msg_str = msg_str
-        self.node_if.publish_pub(pub_name, msg)
-
-    def add_crosshair_ratios(self, name, x_ratio, y_ratio, color_rgb = (0,255,0)):
-        """Add a named crosshair at a pixel location on every IDX image output.
-
-        Args:
-            name (str): Identifier for the crosshair.
-            x_pixel (int): Horizontal pixel location of the crosshair from the image left edge.
-            y_pixel (int): Vertical pixel location of the crosshair from the image top edge.
-        """
-        pub_name = 'all_add_crosshair_ratios'
-        msg = ImageCrosshair()
-        msg.name = name
-        msg.x_ratio = x_ratio
-        msg.y_ratio = y_ratio
-        msg.r = color_rgb[0]
-        msg.g = color_rgb[1]
-        msg.b = color_rgb[2]
-        self.node_if.publish_pub(pub_name, msg)
-
-    def add_crosshair_degree_offsets(self, name, x_offset_deg, y_offset_deg, color_rgb = (0,255,0)):
-        """Add a named crosshair at a degree offset on every IDX image output.
-
-        Args:
-            name (str): Identifier for the crosshair.
-            x_offset_deg (float): Horizontal degree offset of the crosshair from image center.
-            y_offset_deg (float): Vertical degree offset of the crosshair from image center.
-        """
-        pub_name = 'all_add_crosshair_degree_offsets'
-        msg = ImageCrosshair()
-        msg.name = name
-        msg.x_offset_deg = x_offset_deg
-        msg.y_offset_deg = y_offset_deg
-        msg.r = color_rgb[0]
-        msg.g = color_rgb[1]
-        msg.b = color_rgb[2]
-        self.node_if.publish_pub(pub_name, msg)
-
-    def remove_crosshair(self, name):
-        """Remove a named crosshair from every IDX image output.
-
-        Args:
-            name (str): Identifier of the crosshair to remove.
-        """
-        pub_name = 'all_remove_crosshair'
-        msg = String()
-        msg.data = name
-        self.node_if.publish_pub(pub_name, msg)
-
-    def clear_crosshairs(self):
-        """Remove all crosshairs from every IDX image output.
-        """
-        pub_name = 'all_clear_crosshairs'
-        msg = Empty()
-        self.node_if.publish_pub(pub_name, msg)
-
-    #################
     ## Image Target Overlays
 
     def set_targets_enable(self, enable):
@@ -3059,171 +2562,46 @@ class ConnectImagesAllIF:
         msg = enable
         self.node_if.publish_pub(pub_name, msg)
 
-    def set_targets_size_ratio(self, size_ratio):
-        """Set the target marker size on every IDX image output.
+    def add_target_degrees(self, x_deg = None, y_deg = None, target_dict = None):
+        """Add a target on every IDX image output, or replace the one with the same name.
+
+        Fields the target dict leaves unset are filled from each image's targets
+        controls: an empty name gets the next free name of its style, an unknown
+        style gets the selected style, an unknown lock frame the selected frame.
+        A target without display settings (size, thickness and text ratios all 0)
+        follows its style's settings. Targets added over this topic are not kept
+        in each image's saved config.
 
         Args:
-            size_ratio (float): Desired target size as a ratio from 0.0 to 1.0.
+            x_deg (float, optional): Yaw in the target's lock frame, deg, positive left. Defaults to None, which keeps the target dict's own yaw_deg.
+            y_deg (float, optional): Pitch in the target's lock frame, deg, positive down. Defaults to None, which keeps the target dict's own pitch_deg.
+            target_dict (dict, optional): ImageTarget fields (name, lock_frame, yaw_deg, pitch_deg, range_m, display_* and show_*). Defaults to None.
         """
-        pub_name = 'all_targets_size_ratio'
-        msg = size_ratio
-        self.node_if.publish_pub(pub_name, msg)
+        if target_dict is None:
+            target_dict = dict()
+        target_dict = copy.deepcopy(target_dict)
+        if x_deg is not None and y_deg is not None:
+            target_dict['yaw_deg'] = x_deg
+            target_dict['pitch_deg'] = y_deg
+        pub_name = 'all_add_target_degrees'
+        msg = nepi_sdk.convert_dict2msg('nepi_interfaces/ImageTarget', target_dict, ImageTarget())
+        if msg is not None:
+            self.node_if.publish_pub(pub_name, msg)
 
-    def set_targets_thickness_ratio(self, thickness_ratio):
-        """Set the target marker line thickness on every IDX image output.
+    def add_target(self, target_dict):
+        """Add a target positioned by its own lock frame angles on every IDX image output, or replace the one with the same name.
+
+        Each image fills unset fields as add_target_degrees does. Targets added
+        over this topic are not kept in each image's saved config.
 
         Args:
-            thickness_ratio (float): Desired line thickness as a ratio from 0.0 to 1.0.
+            target_dict (dict): Target fields (nepi_targets.BLANK_TARGET_DICT keys). Its
+                <lock_frame>_yaw_deg and <lock_frame>_pitch_deg entries locate the target.
         """
-        pub_name = 'all_targets_thickness_ratio'
-        msg = thickness_ratio
-        self.node_if.publish_pub(pub_name, msg)
-
-    def set_targets_text_ratio(self, text_ratio):
-        """Set the target label text size on every IDX image output.
-
-        Args:
-            text_ratio (float): Desired label text size as a ratio from 0.0 to 1.0.
-        """
-        pub_name = 'all_targets_text_ratio'
-        msg = text_ratio
-        self.node_if.publish_pub(pub_name, msg)
-
-    def set_targets_transparency_ratio(self, transparency_ratio):
-        """Set the target marker transparency on every IDX image output.
-
-        Args:
-            transparency_ratio (float): Transparency as a ratio from 0.0 (opaque) to 1.0 (invisible).
-        """
-        pub_name = 'all_targets_transparency_ratio'
-        msg = transparency_ratio
-        self.node_if.publish_pub(pub_name, msg)
-
-    def set_targets_color_rgb(self, color_rgb = (0,255,0)):
-        """Set the target marker color on every IDX image output.
-
-        Args:
-            color_rgb (tuple): Three-element (r, g, b) color, each component 0-255.
-        """
-        pub_name = 'all_targets_color_rgb'
-        msg = ColorBGR()
-        msg.r = color_rgb[0]
-        msg.g = color_rgb[1]
-        msg.b = color_rgb[2]
-        self.node_if.publish_pub(pub_name, msg)
-
-    def set_overlay_target_names(self, enable):
-        """Enable or disable target name labels on every IDX image output.
-
-        Args:
-            enable (bool): True to overlay target names, False to hide them.
-        """
-        pub_name = 'all_overlay_target_names'
-        msg = enable
-        self.node_if.publish_pub(pub_name, msg)
-
-    def set_overlay_target_pixels(self, enable):
-        """Enable or disable target pixel coordinate labels on every IDX image output.
-
-        Args:
-            enable (bool): True to overlay target pixel coordinates, False to hide them.
-        """
-        pub_name = 'all_overlay_target_pixels'
-        msg = enable
-        self.node_if.publish_pub(pub_name, msg)
-
-    def set_overlay_target_degrees(self, enable):
-        """Enable or disable target degree coordinate labels on every IDX image output.
-
-        Args:
-            enable (bool): True to overlay target degree coordinates, False to hide them.
-        """
-        pub_name = 'all_overlay_target_degrees'
-        msg = enable
-        self.node_if.publish_pub(pub_name, msg)
-
-    def set_overlay_target_text(self, enable):
-        """Enable or disable target message labels on every IDX image output.
-
-        Args:
-            enable (bool): True to overlay target messages, False to hide them.
-        """
-        pub_name = 'all_overlay_target_text'
-        msg = enable
-        self.node_if.publish_pub(pub_name, msg)
-
-    def set_click_target_enable(self, enable):
-        """Enable or disable adding a target at the clicked location on every IDX image.
-
-        Args:
-            enable (bool): True to add a target on image click, False to disable it.
-        """
-        pub_name = 'all_click_target_enable'
-        msg = enable
-        self.node_if.publish_pub(pub_name, msg)
-
-    def add_target_pixel(self, name, x_pixel, y_pixel, color_rgb = (0,255,0), msg_str = ''):
-        """Add a named target at a pixel location on every IDX image output.
-
-        Args:
-            name (str): Identifier for the target.
-            x_pixel (int): Horizontal pixel location of the target from the image left edge.
-            y_pixel (int): Vertical pixel location of the target from the image top edge.
-            color_rgb (tuple): Three-element (r, g, b) marker color, each component 0-255.
-            msg_str (str): Optional message rendered beside the target.
-        """
-        pub_name = 'all_add_target_pixel'
-        msg = ImageTarget()
-        msg.name = name
-        msg.x_pixel = x_pixel
-        msg.y_pixel = y_pixel
-        msg.r = color_rgb[0]
-        msg.g = color_rgb[1]
-        msg.b = color_rgb[2]
-        msg.msg_str = msg_str
-        self.node_if.publish_pub(pub_name, msg)
-
-    def add_target_ratios(self, name, x_ratio, y_ratio, color_rgb = (0,255,0), msg_str = ''):
-        """Add a named target at an image ratio location on every IDX image output.
-
-        Args:
-            name (str): Identifier for the target.
-            x_ratio (float): Horizontal location as a ratio from 0.0 (left) to 1.0 (right).
-            y_ratio (float): Vertical location as a ratio from 0.0 (top) to 1.0 (bottom).
-            color_rgb (tuple): Three-element (r, g, b) marker color, each component 0-255.
-            msg_str (str): Optional message rendered beside the target.
-        """
-        pub_name = 'all_add_target_ratios'
-        msg = ImageTarget()
-        msg.name = name
-        msg.x_ratio = x_ratio
-        msg.y_ratio = y_ratio
-        msg.r = color_rgb[0]
-        msg.g = color_rgb[1]
-        msg.b = color_rgb[2]
-        msg.msg_str = msg_str
-        self.node_if.publish_pub(pub_name, msg)
-
-    def add_target_degree_offsets(self, name, x_offset_deg, y_offset_deg, color_rgb = (0,255,0), msg_str = ''):
-        """Add a named target at a degree offset on every IDX image output.
-
-        Args:
-            name (str): Identifier for the target.
-            x_offset_deg (float): Horizontal degree offset of the target from image center.
-            y_offset_deg (float): Vertical degree offset of the target from image center.
-            color_rgb (tuple): Three-element (r, g, b) marker color, each component 0-255.
-            msg_str (str): Optional message rendered beside the target.
-        """
-        pub_name = 'all_add_target_degree_offsets'
-        msg = ImageTarget()
-        msg.name = name
-        msg.x_offset_deg = x_offset_deg
-        msg.y_offset_deg = y_offset_deg
-        msg.r = color_rgb[0]
-        msg.g = color_rgb[1]
-        msg.b = color_rgb[2]
-        msg.msg_str = msg_str
-        self.node_if.publish_pub(pub_name, msg)
+        pub_name = 'all_add_target'
+        msg = nepi_targets.convert_target_dict2msg(target_dict)
+        if msg is not None:
+            self.node_if.publish_pub(pub_name, msg)
 
     def remove_target(self, name):
         """Remove a named target from every IDX image output.

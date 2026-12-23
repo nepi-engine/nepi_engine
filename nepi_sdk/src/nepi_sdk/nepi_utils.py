@@ -1094,7 +1094,10 @@ def rotate_angles(rpy_vector, angle_deg, axis='z'):
 
     return new_vector
 
-
+def point_distance(x, y, d_offset):
+    distance = math.dist(x, y) + d_offset
+    return distance
+    
 ##################
 ## Misc Check Functions
 

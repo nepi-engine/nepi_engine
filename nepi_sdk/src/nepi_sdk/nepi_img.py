@@ -122,6 +122,13 @@ def get_img_depth_map_topic(img_topic):
   if topic == "":
     topic = None
   return topic
+
+def get_img_intensity_map_topic(img_topic):
+  topic = img_topic.rsplit('/',1)[0] + "/intensity_map"
+  topic = nepi_sdk.find_topic(topic)
+  if topic == "":
+    topic = None
+  return topic
       
 
 def get_img_pointcloud_topic(img_topic):
@@ -453,30 +460,32 @@ def npDepthMap_to_cv2ColorImg(np_depth_map, min_range_m = None, max_range_m = No
     return cv2_img
 
 
-def get_range_from_npDepthMap(np_depth_map,target_box,target_box_percent = 100, target_min_points = 10, target_depth_m = None):
+def get_range_from_npDepthMap(np_depth_map, xmin, xmax, ymin, ymax,
+                            box_percent = 100, target_min_points = 10, depth_m = None):
     target_range_m = float(-999)
     if np_depth_map is not None:
-
+        img_height = np_depth_map.shape[0]
+        img_width = np_depth_map.shape[1]
         # reduce target box based on user settings
-        y_len = (target_box['ymax'] - target_box['ymin'])
-        x_len = (target_box['xmax'] - target_box['xmin'])
+        y_len = (ymax - ymin)
+        x_len = (xmax - xmin)
         #logger.log_warn("Got y x box lengths: " + str([y_len,x_len]))
-        if target_depth_m is None:
-            target_depth_m = max(x_len,y_len) / 2
+        if depth_m is None:
+            depth_m = max(x_len,y_len) / 2
 
 
-        adj_ratio = float(target_box_percent )/3.5
-        if target_box_percent == 100: 
+        adj_ratio = float(box_percent )/3.5
+        if box_percent == 100: 
             delta_y = 0
             delta_x = 0
         else:
-            adj = float(target_box_percent )/3.5
+            adj = float(box_percent )/3.5
             delta_y = int(y_len / 2 * (adj_ratio-1))
             delta_x = int(x_len / 2 * (adj_ratio-1))
-        ymin_adj=target_box['ymin'] - delta_y
-        ymax_adj=target_box['ymax'] + delta_y
-        xmin_adj=target_box['xmin'] - delta_x
-        xmax_adj=target_box['xmax'] + delta_x
+        ymin_adj=ymin - delta_y
+        ymax_adj=ymax + delta_y
+        xmin_adj=xmin - delta_x
+        xmax_adj=xmax + delta_x
         #logger.log_warn("Got adjusted box sizes yx: " + str([ymin_adj,ymax_adj,xmin_adj,xmax_adj]))
 
         # Calculate target range        
@@ -496,9 +505,9 @@ def get_range_from_npDepthMap(np_depth_map,target_box,target_box_percent = 100, 
             min_range = 0
             max_range = 0
         delta_range = max_range - min_range
-        if delta_range > target_depth_m/2:
+        if delta_range > depth_m/2:
             bins_per_target = 10
-            bin_step = target_depth_m / bins_per_target
+            bin_step = depth_m / bins_per_target
             num_bins = 1
             #logger.log_warn('delta_range: ' + str(delta_range))
             #logger.log_warn('bin_step: ' + str(bin_step))
@@ -550,8 +559,8 @@ def get_range_from_npDepthMap(np_depth_map,target_box,target_box_percent = 100, 
                     
 
 
-            min_filter=depth_val-target_depth_m/2
-            max_filter=depth_val+target_depth_m/2
+            min_filter=depth_val-depth_m/2
+            max_filter=depth_val+depth_m/2
             depth_array=depth_array[depth_array > min_filter]
             depth_array=depth_array[depth_array < max_filter]
             depth_len=len(depth_array)
@@ -564,6 +573,171 @@ def get_range_from_npDepthMap(np_depth_map,target_box,target_box_percent = 100, 
                 target_range_m= -999
             #logger.log_warn("Got Range in meters: " + str(target_range_m))
     return target_range_m
+
+
+
+def npIntensityMap_to_cv2ColorImg(np_intensity_map, min_intensity_m = None, max_intensity_m = None, min_ratio = 0, max_ratio = 1, scaler=1e3, flip_color_map = True):
+
+    cv2_img = None
+    cv2_img_min_intensity_m = 0
+    cv2_img_max_intensity_m = 0
+    try:
+
+        # Get intensity data
+        if min_intensity_m is None:
+            min_depth = np.nanmin(np_intensity_map)
+        else:
+           min_depth = min_intensity_m * scaler
+
+        if max_intensity_m is None:
+            max_depth = np.nanmax(np_intensity_map)
+        else:
+           max_depth = max_intensity_m * scaler
+
+        #logger.log_warn("Depth Map has intensitys: " + str([np.nanmin(np_intensity_map),np.nanmax(np_intensity_map)]))
+        #logger.log_warn("Depth Map using intensitys: " + str([min_depth,max_depth]))
+
+        delta_depth = max_depth - min_depth
+        # Adjust intensity based on user inputs
+        max_intensity_adj = min_depth + max_ratio * delta_depth
+        min_intensity_adj = min_depth + min_ratio * delta_depth
+        delta_intensity_adj = max_intensity_adj - min_intensity_adj
+
+        # Filter np_intensity_map in intensity
+        np_intensity_map[np.isnan(np_intensity_map)] = max_intensity_adj 
+        np_intensity_map[np.isinf(np_intensity_map)] = max_intensity_adj 
+        np_intensity_map[np_intensity_map <= min_intensity_adj] = max_intensity_adj # set to max
+        np_intensity_map[np_intensity_map >= max_intensity_adj] = max_intensity_adj # set to max
+
+
+        # Create colored cv2 depth image
+        np_intensity_map = np_intensity_map - min_intensity_adj # Shift down 
+        if flip_color_map == True:
+           np_intensity_map = np.abs(np_intensity_map - max_intensity_adj) # Reverse for colormap
+        np_intensity_map = np.array(255*np_intensity_map/delta_intensity_adj,np.uint8) # Scale for bgr colormap
+        cv2_img = cv2.applyColorMap(np_intensity_map, cv2.COLORMAP_JET)
+        cv2_img_min_intensity_m = min_intensity_adj / scaler
+        cv2_img_max_intensity_m = max_intensity_adj / scaler
+    except Exception as e:
+        logger.log_warn("Failed convert depth map to color img: " + str(e), throttle_s = 5.0)
+    return cv2_img
+
+
+def get_intensity_from_npIntensityMap(np_intensity_map, xmin, xmax, ymin, ymax,
+                                      box_percent = 100, target_min_points = 10, target_intensity_m = None):
+    target_intensity_m = float(-999)
+    if np_intensity_map is not None:
+        img_height = np_intensity_map.shape[0]
+        img_width = np_intensity_map.shape[1]
+      
+        # reduce target box based on user settings
+        y_len = (ymax - ymin)
+        x_len = (xmax - xmin)
+        #logger.log_warn("Got y x box lengths: " + str([y_len,x_len]))
+        if target_intensity_m is None:
+            target_intensity_m = max(x_len,y_len) / 2
+
+
+        adj_ratio = float(box_percent )/3.5
+        if box_percent == 100: 
+            delta_y = 0
+            delta_x = 0
+        else:
+            adj = float(box_percent )/3.5
+            delta_y = int(y_len / 2 * (adj_ratio-1))
+            delta_x = int(x_len / 2 * (adj_ratio-1))
+        ymin_adj=ymin - delta_y
+        ymax_adj=ymax + delta_y
+        xmin_adj=xmin - delta_x
+        xmax_adj=xmax + delta_x
+        #logger.log_warn("Got adjusted box sizes yx: " + str([ymin_adj,ymax_adj,xmin_adj,xmax_adj]))
+
+        # Calculate target intensity        
+        # Get target intensity from cropped and filtered depth data
+        intensity_box_adj= np_intensity_map[ymin_adj:ymax_adj,xmin_adj:xmax_adj]
+        intensity_array=intensity_box_adj.flatten()
+        intensity_array = intensity_array[~np.isinf(intensity_array)] # remove inf entries
+        intensity_array = intensity_array[~np.isnan(intensity_array)] # remove nan entries
+        intensity_array = intensity_array[intensity_array>0] # remove zero entries
+        intensity_val=np.mean(intensity_array) # Initialize fallback value.  maybe updated
+        #logger.log_warn("got depth value " + str( intensity_val))
+        # Try histogram calculation
+        try:
+            min_intensity = np.min(intensity_array)
+            max_intensity = np.max(intensity_array)
+        except:
+            min_intensity = 0
+            max_intensity = 0
+        delta_intensity = max_intensity - min_intensity
+        if delta_intensity > target_intensity_m/2:
+            bins_per_target = 10
+            bin_step = target_intensity_m / bins_per_target
+            num_bins = 1
+            #logger.log_warn('delta_intensity: ' + str(delta_intensity))
+            #logger.log_warn('bin_step: ' + str(bin_step))
+            if bin_step > 0.001 and math.isinf(delta_intensity) == False :
+                num_bins = int(delta_intensity / bin_step)
+                # Get histogram
+                hist, hbins = np.histogram(intensity_array, bins = num_bins, intensity = (min_intensity,max_intensity))
+                bins = hbins[1:] + (hbins[1:] - hbins[:-1]) / 2
+                peak_dist = int(bins_per_target / 2)
+                #max_hist_inds,ret_dict = find_peaks(hist, distance=peak_dist)
+                #max_hist_inds = list(max_hist_inds)
+                #max_hist_ind = max_hist_inds[0]
+                max_hist_val = hist[0]
+                max_hist_ind = 0
+                for ih, val in enumerate(hist):
+                    if val > max_hist_val:
+                        max_hist_val = val
+                        max_hist_ind = ih
+                    elif val < max_hist_val:
+                        break 
+                #logger.log_warn(max_hist_ind)
+                hist_len = len(hist)
+                bins_len = len(bins)
+                # Hanning window on targets
+                win_len = bins_per_target
+                if hist_len > win_len:
+                    win_len_half = int(bins_per_target/2)
+                    win = np.hanning(win_len)
+                    han_win = np.zeros(hist_len)
+                    han_win[:win_len] = win
+                    win_center = int(win_len/2)
+                    win_roll = max_hist_ind - win_center
+                    front_pad = 0
+                    back_pad = -0
+                    if win_roll < 0 and max_hist_ind < win_len:
+                        back_pad = win_len - max_hist_ind
+                    elif win_roll > 0 and max_hist_ind > (hist_len - win_len + 1):
+                        front_pad = max_hist_ind - (hist_len - win_len + 1)             
+                    han_win = np.roll(han_win,win_roll)
+                    han_win[:front_pad] = 0
+                    han_win[back_pad:] = 0
+                    han_win_len = len(han_win)
+                    
+                    #logger.log_warn([min_intensity,max_intensity])
+                    #logger.log_warn(bins)
+                    #logger.log_warn(han_win)
+                    if np.sum(han_win) > .1:
+                        intensity_val=np.average(bins,weights = han_win)
+                    
+
+
+            min_filter=intensity_val-target_intensity_m/2
+            max_filter=intensity_val+target_intensity_m/2
+            intensity_array=intensity_array[intensity_array > min_filter]
+            intensity_array=intensity_array[intensity_array < max_filter]
+            intensity_len=len(intensity_array)
+            #logger.log_warn("")
+            #logger.log_warn("Got intensity_length: " + str(intensity_len))
+            #logger.log_warn(intensity_len)
+            if intensity_len > target_min_points:
+                target_intensity_m=intensity_val / 1000
+            else:
+                target_intensity_m= -999
+            #logger.log_warn("Got Intensity in meters: " + str(target_intensity_m))
+    return target_intensity_m
+
 
 
 
@@ -610,19 +784,19 @@ def get_aspect_ratios(ratio, max_limit: int = 10) -> tuple:
     min_diff = float('inf')
     
     # Iterate through all possible heights up to the limit
-    for h in range(1, max_limit + 1):
+    for img_height in range(1, max_limit + 1):
         # Calculate the closest integer width for the current height
-        w = round(ratio * h)
-        if w == 0:
-            w = 1
+        img_width = round(ratio * img_height)
+        if img_width == 0:
+            img_width = 1
             
-        current_ratio = w / h
+        current_ratio = img_width / img_height
         diff = abs(current_ratio - ratio)
         
         # Keep track of the pair with the smallest error
         if diff < min_diff:
             min_diff = diff
-            w_ratio, h_ratio = w, h
+            w_ratio, h_ratio = img_width, img_height
 
     return w_ratio, h_ratio
 
@@ -644,19 +818,19 @@ def adjust_aspect_ratio(cv2_img, target_ratio):
     cropped = cv2_img
     if target_ratio >= 0.5 and target_ratio <= 2.5:
         # Get current dimensions
-        h, w = cv2_img.shape[:2]
-        current_ratio = w / h
+        img_height, img_width = cv2_img.shape[:2]
+        current_ratio = img_width / img_height
         
         if current_ratio > target_ratio:
             # Cv2_Img is too wide: crop the sides
-            new_w = int(h * target_ratio)
-            start_x = (w - new_w) // 2
-            cropped = cv2_img[0:h, start_x:start_x + new_w]
+            new_w = int(img_height * target_ratio)
+            start_x = (img_width - new_w) // 2
+            cropped = cv2_img[0:img_height, start_x:start_x + new_w]
         else:
             # Cv2_Img is too tall: crop the top and bottom
-            new_h = int(w / target_ratio)
-            start_y = (h - new_h) // 2
-            cropped = cv2_img[start_y:start_y + new_h, 0:w]
+            new_h = int(img_width / target_ratio)
+            start_y = (img_height - new_h) // 2
+            cropped = cv2_img[start_y:start_y + new_h, 0:img_width]
         
     return cropped
 
@@ -1149,10 +1323,10 @@ def overlay_contours(cv2_img,contours3, color_rgb = (0, 255, 0)):
 
 def get_optimal_font_dims(cv2_img, font_scale = 2e-3, thickness_scale = 1.5e-3, scale_ratio = 1):
     shape = cv2_img.shape
-    h=shape[0]
-    w=shape[1]
-    font_scale = min(w, h) * font_scale * scale_ratio
-    thickness = math.ceil(min(w, h) * thickness_scale * scale_ratio)
+    img_height=shape[0]
+    img_width=shape[1]
+    font_scale = min(img_width, img_height) * font_scale * scale_ratio
+    thickness = math.ceil(min(img_width, img_height) * thickness_scale * scale_ratio)
     return font_scale, thickness  
 
 def get_optimal_text_size(cv2_img, text):
@@ -1268,6 +1442,16 @@ def overlay_rectangle(cv2_img,bot_left_px, top_right_px, color=(255,0,0), alpha 
       cv2_img = cv2.addWeighted(overlay, alpha, cv2_img, 1 - alpha, 0)
       return cv2_img
 
+
+def get_crosshair_size(img_width, img_height, size_ratio = 0.5):
+    hw_min = min(img_width,img_height)
+    hw_size = math.ceil((0.05 * hw_min))  
+    size_ratio = nepi_utils.check_ratio(size_ratio)
+    size = int(hw_size / 3 + hw_size * (size_ratio * 1.5) ) * 2
+    if size < 10:
+       size = 10
+    return size
+
 def overlay_crosshair(cv2_img, x_px, y_px, color_rgb=(0, 255, 0), rotate_deg = 0,
                       size_ratio = 0.5, thickness_ratio = 0.5, size=None, thickness=None,  
                       text_list = [], text_ratio = 0.5):
@@ -1276,9 +1460,9 @@ def overlay_crosshair(cv2_img, x_px, y_px, color_rgb=(0, 255, 0), rotate_deg = 0
     # if size is None or thickness is None:
     #     size, thickness  = get_optimal_font_dims(cv2_img,font_scale = 2e-3, thickness_scale = 1.5e-3)
     shape = cv2_img.shape
-    h=shape[0]
-    w=shape[1]  
-    hw_min = min(h,w)
+    img_height=shape[0]
+    img_width=shape[1]  
+    hw_min = min(img_height,img_width)
     hw_size = math.ceil((0.05 * hw_min))  
     hw_thickness = math.ceil((0.004 * hw_min))
     if size is None:
@@ -1300,13 +1484,23 @@ def overlay_crosshair(cv2_img, x_px, y_px, color_rgb=(0, 255, 0), rotate_deg = 0
     cv2.line(cv2_img, (x_px - size, y_px), (x_px + size, y_px), color_bgr, thickness)
     if len(text_list) > 0:
         x_px = x_px
-        y_padding = math.ceil((0.02 * h) + size / 2 ) 
+        y_padding = math.ceil((0.02 * img_height) + size / 2 ) 
         y_px = y_px + y_padding
         cv2_img  =  overlay_text_list(cv2_img, text_list, x_px = x_px , y_px = y_px, color_rgb = color_rgb, size_ratio = text_ratio / 3)
     return cv2_img
 
 
-def overlay_target(cv2_img, x_px, y_px, color_rgb=(0, 255, 0), rotate_deg = 0,
+def get_reticle_size(img_width, img_height, size_ratio = 0.5):
+    hw_min = min(img_width,img_height)
+    hw_size = math.ceil((0.05 * hw_min))  
+    size_ratio = nepi_utils.check_ratio(size_ratio)
+    size = int(hw_size / 3 + hw_size * (size_ratio * 1.5) ) * 2
+    if size < 5:
+       size = 5
+    size = int(size + size/2) * 2
+    return size
+
+def overlay_reticle(cv2_img, x_px, y_px, color_rgb=(0, 255, 0), rotate_deg = 0,
                    size_ratio = 0.5, thickness_ratio = 0.5, size=None, thickness=None,  
                    text_list = [], text_ratio = 0.5):
     """Draws a crosshair on an image at a given (x_px, y_px) position."""
@@ -1314,9 +1508,9 @@ def overlay_target(cv2_img, x_px, y_px, color_rgb=(0, 255, 0), rotate_deg = 0,
     # if size is None or thickness is None:
     #     size, thickness  = get_optimal_font_dims(cv2_img,font_scale = 2e-3, thickness_scale = 1.5e-3)
     shape = cv2_img.shape
-    h=shape[0]
-    w=shape[1]  
-    hw_min = min(h,w)
+    img_height=shape[0]
+    img_width=shape[1]  
+    hw_min = min(img_height,img_width)
     hw_size = math.ceil((0.05 * hw_min))  
     hw_thickness = math.ceil((0.004 * hw_min))
     if size is None:
@@ -1346,9 +1540,9 @@ def overlay_target(cv2_img, x_px, y_px, color_rgb=(0, 255, 0), rotate_deg = 0,
 
     if len(text_list) > 0:
         x_px = x_px
-        y_padding = 0 # math.ceil((0.02 * h) + size ) 
+        y_padding = 0 # math.ceil((0.02 * img_height) + size ) 
         y_px = y_px + y_padding
-        x_padding = math.ceil((0.02 * w) + size ) 
+        x_padding = math.ceil((0.02 * img_width) + size ) 
         x_px = x_px + x_padding
         cv2_img  =  overlay_text_list(cv2_img, text_list, x_px = x_px , y_px = y_px, color_rgb = color_rgb, size_ratio = text_ratio / 3)
     return cv2_img
@@ -1396,6 +1590,33 @@ def overlay_np_depth_map(cv2_img, np_depth_map,
 
     return cv2_img
 
+
+
+def overlay_np_intensity_map(cv2_img, np_intensity_map,
+                        min_range_m = 0,
+                        max_range_m = 100,
+                        ):
+    
+    if np_intensity_map is None:
+        return cv2_img
+
+    # Publish and Save org Image Data if Required  
+    [height,width] = np_intensity_map.shape[0:2]
+
+    cv2_dm_img = None
+    try:
+        cv2_dm_img = npDepthMap_to_cv2ColorImg(np_intensity_map, min_range_m = min_range_m, max_range_m = max_range_m)      
+    except Exception as e:
+        pass
+
+    if cv2_dm_img is not None:
+        try:
+            mask = np.any(cv2_dm_img > 0, axis=2)
+            cv2_img[mask] = cv2_dm_img[mask]
+        except:
+            pass
+
+    return cv2_img
 
 
       
@@ -1676,15 +1897,23 @@ def pad_to_ratio(cv2_img, ratio , color_bgr = (0,0,0)):
     '''
     
     
-def getTargetRoi(cv2_img, target_box, max_dim = 128):
+def getTargetRoi(cv2_img, pixel_box_dict, max_dim = 128):
     roi = None
     if cv2_img is not None and cv2_img.dtype == np.uint8:
         img_height = cv2_img.shape[0]
         img_width = cv2_img.shape[1]
-        xmin = min(max(int(target_box['xmin']), 0), img_width)
-        xmax = min(max(int(target_box['xmax']), 0), img_width)
-        ymin = min(max(int(target_box['ymin']), 0), img_height)
-        ymax = min(max(int(target_box['ymax']), 0), img_height)
+
+        if 'xmin' in pixel_box_dict.keys():
+            [xmin,xmax,ymin,ymax] = [pixel_box_dict['xmin'], pixel_box_dict['xmax'], pixel_box_dict['ymin'], pixel_box_dict['ymax']]
+        elif 'xmin_pixel' in pixel_box_dict.keys():
+            [xmin,xmax,ymin,ymax] = [pixel_box_dict['xmin_pixel'], pixel_box_dict['xmax_pixel'], pixel_box_dict['ymin_pixel'], pixel_box_dict['ymax_pixel']]
+        else:
+            return roi
+
+        xmin = min(max(int(xmin), 0), img_width)
+        xmax = min(max(int(xmax), 0), img_width)
+        ymin = min(max(int(ymin), 0), img_height)
+        ymax = min(max(int(ymax), 0), img_height)
         if xmax > xmin and ymax > ymin:
             roi = cv2_img[ymin:ymax, xmin:xmax]
             if roi.ndim == 3 and roi.shape[2] == 1:
@@ -1854,7 +2083,7 @@ def getSignatureValues(signature_dict, keys):
     return values
 
 
-def get_color_distribution(cv2_img, target_box, max_dim = 128, black_v_max = 50, white_s_max = 50, white_v_min = 128):
+def get_color_distribution(cv2_img, pixel_box_dict, max_dim = 128, black_v_max = 50, white_s_max = 50, white_v_min = 128):
     """ Get the color distribution of a target box, in percent of box pixels
 
     Each pixel lands in exactly one of eight bins, using OpenCV HSV (H 0-179, S and V 0-255).
@@ -1865,7 +2094,7 @@ def get_color_distribution(cv2_img, target_box, max_dim = 128, black_v_max = 50,
 
     Args:
         cv2_img (cv2.mat): OpenCV Mat Image, 8 bit BGR or single channel
-        target_box (dict): Box in cv2_img pixels with 'xmin', 'xmax', 'ymin', 'ymax' keys.
+        pixel_box_dict (dict): Box in cv2_img pixels with 'xmin', 'xmax', 'ymin', 'ymax' keys.
             Clamped to the image bounds.
         max_dim (int): Longest side in pixels the box crop is downscaled to before analysis.
             Never upscaled.
@@ -1879,11 +2108,11 @@ def get_color_distribution(cv2_img, target_box, max_dim = 128, black_v_max = 50,
             summing to 100. Every value is -999 if cv2_img is None or not 8 bit, or the
             clamped box is empty.
     """
-    roi = getTargetRoi(cv2_img, target_box, max_dim = max_dim)
+    roi = getTargetRoi(cv2_img, pixel_box_dict, max_dim = max_dim)
     return getRoiColors(roi, black_v_max = black_v_max, white_s_max = white_s_max, white_v_min = white_v_min)
 
 
-def get_shape_distribution(cv2_img, target_box, max_dim = 128, min_area_ratio = 0.02, epsilon_ratio = 0.03, angle_tol_deg = 15, circle_min = 0.7):
+def get_shape_distribution(cv2_img, pixel_box_dict, max_dim = 128, min_area_ratio = 0.02, epsilon_ratio = 0.03, angle_tol_deg = 15, circle_min = 0.7):
     """ Get the shape distribution of a target box, in percent of classified contour area
 
     The box crop is converted to grayscale, lightly blurred and Otsu thresholded, and its
@@ -1899,7 +2128,7 @@ def get_shape_distribution(cv2_img, target_box, max_dim = 128, min_area_ratio = 
 
     Args:
         cv2_img (cv2.mat): OpenCV Mat Image, 8 bit BGR or single channel
-        target_box (dict): Box in cv2_img pixels with 'xmin', 'xmax', 'ymin', 'ymax' keys.
+        pixel_box_dict (dict): Box in cv2_img pixels with 'xmin', 'xmax', 'ymin', 'ymax' keys.
             Clamped to the image bounds.
         max_dim (int): Longest side in pixels the box crop is downscaled to before analysis.
             Never upscaled.
@@ -1913,12 +2142,12 @@ def get_shape_distribution(cv2_img, target_box, max_dim = 128, min_area_ratio = 
             shape_rectangle, shape_quadrilateral, shape_pentagon, shape_hexagon, shape_circle,
             summing to 100. Every value is -999 if no contour is classified.
     """
-    roi = getTargetRoi(cv2_img, target_box, max_dim = max_dim)
+    roi = getTargetRoi(cv2_img, pixel_box_dict, max_dim = max_dim)
     contours = getRoiContours(roi, min_area_ratio = min_area_ratio)
     return getContourShapes(contours, epsilon_ratio = epsilon_ratio, angle_tol_deg = angle_tol_deg, circle_min = circle_min)
 
 
-def get_contour_moments(cv2_img, target_box, max_dim = 128, min_area_ratio = 0.02):
+def get_contour_moments(cv2_img, pixel_box_dict, max_dim = 128, min_area_ratio = 0.02):
     """ Get the Hu moments of the largest contour in a target box, log scaled to ints
 
     Uses the same contour pass as get_shape_distribution, taking the largest contour that
@@ -1928,7 +2157,7 @@ def get_contour_moments(cv2_img, target_box, max_dim = 128, min_area_ratio = 0.0
 
     Args:
         cv2_img (cv2.mat): OpenCV Mat Image, 8 bit BGR or single channel
-        target_box (dict): Box in cv2_img pixels with 'xmin', 'xmax', 'ymin', 'ymax' keys.
+        pixel_box_dict (dict): Box in cv2_img pixels with 'xmin', 'xmax', 'ymin', 'ymax' keys.
             Clamped to the image bounds.
         max_dim (int): Longest side in pixels the box crop is downscaled to before analysis.
             Never upscaled.
@@ -1937,12 +2166,12 @@ def get_contour_moments(cv2_img, target_box, max_dim = 128, min_area_ratio = 0.0
     Returns:
         hu_moments (list): 7 ints, or an empty list (the unset value) if no contour qualifies
     """
-    roi = getTargetRoi(cv2_img, target_box, max_dim = max_dim)
+    roi = getTargetRoi(cv2_img, pixel_box_dict, max_dim = max_dim)
     contours = getRoiContours(roi, min_area_ratio = min_area_ratio)
     return getContourHuMoments(contours)
 
 
-def get_target_signature(cv2_img, target_box, max_dim = 128, black_v_max = 50, white_s_max = 50, white_v_min = 128,
+def get_target_signature(cv2_img, pixel_box_dict, max_dim = 128, black_v_max = 50, white_s_max = 50, white_v_min = 128,
                          min_area_ratio = 0.02, epsilon_ratio = 0.03, angle_tol_deg = 15, circle_min = 0.7):
     """ Get the color, shape and contour signature of a target box
 
@@ -1952,14 +2181,14 @@ def get_target_signature(cv2_img, target_box, max_dim = 128, black_v_max = 50, w
 
     Args:
         cv2_img (cv2.mat): OpenCV Mat Image, 8 bit BGR or single channel
-        target_box (dict): Box in cv2_img pixels with 'xmin', 'xmax', 'ymin', 'ymax' keys
+        pixel_box_dict (dict): Box in cv2_img pixels with 'xmin', 'xmax', 'ymin', 'ymax' keys
 
     Returns:
         signature_dict (dict): The eight color_* percents and six shape_* percents (-999
             when unset) and contour_moments (7 ints, or an empty list when unset), keyed
             as the matching Target.msg fields
     """
-    roi = getTargetRoi(cv2_img, target_box, max_dim = max_dim)
+    roi = getTargetRoi(cv2_img, pixel_box_dict, max_dim = max_dim)
     contours = getRoiContours(roi, min_area_ratio = min_area_ratio)
     signature_dict = getRoiColors(roi, black_v_max = black_v_max, white_s_max = white_s_max, white_v_min = white_v_min)
     signature_dict.update(getContourShapes(contours, epsilon_ratio = epsilon_ratio, angle_tol_deg = angle_tol_deg, circle_min = circle_min))

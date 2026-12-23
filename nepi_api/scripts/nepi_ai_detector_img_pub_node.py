@@ -34,6 +34,7 @@ import threading
 from nepi_sdk import nepi_sdk
 from nepi_sdk import nepi_utils
 from nepi_sdk import nepi_img
+from nepi_sdk import nepi_targets
 
 from std_msgs.msg import UInt8, Int32, Float32, Bool, Empty, String, Header
 from sensor_msgs.msg import Image 
@@ -111,7 +112,7 @@ class AiDetectorImgPub:
 
     save_cfg_if = None
 
-    state_str_msg = 'Loading'
+    display_text = 'Loading'
 
     cur_source_topic = "None"
     get_source_topic = "None"
@@ -164,13 +165,15 @@ class AiDetectorImgPub:
         self.status_msg = ProcessStatus()
         self.model_name = 'None'
         self.enabled = False
-        self.state_str_msg = "Unknown"
+        self.display_text = "Unknown"
         self.set_image_rate = 10
         self.use_last_image = True
 
         self.imaging_enabled = True
         self.overlay_labels = True
-        self.overlay_range_bearing = True
+        self.overlay_nav_local = True
+        self.overlay_nav_system = True
+        self.overlay_nav_global = True
         # self.overlay_clf_name = False
         # self.overlay_img_name = False
 
@@ -340,7 +343,7 @@ class AiDetectorImgPub:
             last_time = self.imgs_info_dict[source_topic]['last_targets_time']
             check_time = current_time - last_time
             '''
-            if check_time > self.clear_targets_time or self.enabled == False or self.state_str_msg != 'Detecting':
+            if check_time > self.clear_targets_time or self.enabled == False or self.display_text != 'Detecting':
                 try:
                     self.imgs_info_dict[source_topic]['target_dict_list'] = None
                 except:
@@ -619,7 +622,7 @@ class AiDetectorImgPub:
                     if self.imgs_info_dict[source_topic]['connected'] == False:
                         self.msg_if.pub_debug("Got image topic: " + str(source_topic))
                     self.imgs_info_dict[source_topic]['connected'] = True
-                    if self.enabled == True and self.state_str_msg == 'Detecting':
+                    if self.enabled == True and self.display_text == 'Detecting':
 
                         # if self.imgs_info_dict[source_topic]['publishing'] == False:
                         #     self.msg_if.pub_debug("Processing image topic: " + str(source_topic))
@@ -684,7 +687,7 @@ class AiDetectorImgPub:
         source_topic = 'img_file'      
         set_image_rate = copy.deepcopy(self.set_image_rate)
         if set_image_rate > .01:
-            if self.enabled == True and self.state_str_msg == 'Detecting':
+            if self.enabled == True and self.display_text == 'Detecting':
 
 
                 # Check if time to publish
@@ -814,14 +817,14 @@ class AiDetectorImgPub:
             fontColorBk = (0,0,0)
             lineType = cv2.LINE_AA
 
-
+            cv2_img_status = None
+            if source_topic in self.imgs_info_dict.keys():
+                cv2_img_status = copy.deepcopy(self.imgs_info_dict[source_topic]['status_dict'])
             ###### Apply Image Overlays and Publish Image ROS Message
             # Overlay adjusted detection boxes on image 
-            class_name = target_dict['name']
-            xmin = target_dict['xmin_pixel']
-            ymin = target_dict['ymin_pixel']
-            xmax = target_dict['xmax_pixel']
-            ymax = target_dict['ymax_pixel']
+            class_name = target_dict['class_name']
+            [xmin,xmax,ymin,ymax] = nepi_targets.get_pixels_from_target_dict(target_dict, cv2_img, cv2_img_status )
+          
 
             if xmin <= 0:
                 xmin = 5
@@ -861,19 +864,20 @@ class AiDetectorImgPub:
 
                 ## Overlay Text
                 overlay_labels =  self.overlay_labels
-                overlay_range_bearing =  self.overlay_range_bearing
+                overlay_nav_system =  self.overlay_nav_system
 
                 overlay_text = ""
 
                 if overlay_labels:
                     overlay_text = overlay_text + class_name + " "
-                if overlay_range_bearing:
+                if overlay_nav_system:
                     rb_text = ''
-                    if target_dict['range_m'] != -999 and target_dict['range_m'] != '':
-                        rb_text = rb_text + str(round(target_dict['range_m'],1)) + 'm :'
+                    range_text = ''
+                    if target_dict['system_range_m'] != -999:
+                        range_text = str(round(target_dict['system_range_m'],1)) + 'm,'
 
-                    rb_text = rb_text + str(round(target_dict['azimuth_deg'],0)) + 'deg '
-                    rb_text = rb_text + str(round(target_dict['elevation_deg'],0)) + 'deg '
+                    rb_text = rb_text + 'system:' + range_text + str(int(target_dict['system_yaw_deg'])) + 'deg,' + str(int(target_dict['system_pitch_deg'])) + 'deg'
+
                     if len(rb_text) > 0:
                         overlay_text = overlay_text + rb_text
 
@@ -949,7 +953,7 @@ class AiDetectorImgPub:
 
         self.name = self.status_msg.name
         self.enabled = self.status_msg.enabled
-        self.state_str_msg = self.status_msg.msg_str
+        self.display_text = self.status_msg.msg_str
         self.set_image_rate = self.status_msg.set_image_rate
         self.use_last_image = self.status_msg.use_last_image
 

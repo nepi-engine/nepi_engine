@@ -935,7 +935,7 @@ class RBXRobotIF(DeviceIF):
             frame_updated_callback = None,
             options_updated_callback = None,
             get_source_status_callback = self.connect_img_if.get_status_dict,
-            get_source_navpose_callback = self.connect_img_if.get_navpose_dict,
+            get_sourcepose_callback = self.connect_img_if.get_navpose_dict,
             # pre_process_callback = self.process_if.pre_process_results_image,
             # post_process_callback = self.process_if.post_process_results_image
         )

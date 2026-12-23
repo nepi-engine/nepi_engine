@@ -38,7 +38,7 @@ from nepi_interfaces.msg import SaveDataRate
 from nepi_interfaces.msg import ColorBGR
 from nepi_interfaces.msg import StringArray, UpdateBool, UpdateFloat
 from nepi_interfaces.msg import RangeWindow, ImageMouseEvent
-from nepi_interfaces.msg import ImageCrosshair, ImageTarget
+from nepi_interfaces.msg import ImageTarget
 from nepi_interfaces.msg import ImageStatus
 from nepi_interfaces.msg import NavPose, NavPoseStatus
 from nepi_interfaces.msg import DepthMapStatus

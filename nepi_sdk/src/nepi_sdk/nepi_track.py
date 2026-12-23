@@ -52,6 +52,8 @@ LOCK_SIZE_WEIGHT = 0.2
 LOCK_RANGE_WEIGHT = 0.2
 # A target may move one box diagonal in this time and still keep some position score
 LOCK_MOVE_TIME_S = 0.5
+# Smallest allowed move, about one pixel of a typical camera, for a lock with no size
+LOCK_MIN_MOVE_DEG = 0.1
 
 BASE_RESULTS_DICT = nepi_sdk.convert_msg2dict(Track())
 
@@ -206,13 +208,13 @@ def find_best(targets_dict_list, best_filter = 'LARGEST'):
 
 
 def getBoxCenter(target_dict):
-    center_x = (target_dict['xmin_pixel'] + target_dict['xmax_pixel']) / 2.0
-    center_y = (target_dict['ymin_pixel'] + target_dict['ymax_pixel']) / 2.0
-    return [center_x, center_y]
+    # Source frame angles, deg: yaw positive left, pitch positive down
+    return [target_dict['source_yaw_deg'], target_dict['source_pitch_deg']]
 
 def getBoxSize(target_dict):
-    width = max(target_dict['xmax_pixel'] - target_dict['xmin_pixel'], 0)
-    height = max(target_dict['ymax_pixel'] - target_dict['ymin_pixel'], 0)
+    # Source frame extent, deg
+    width = max(target_dict['width_degs'], 0)
+    height = max(target_dict['height_degs'], 0)
     return [width, height]
 
 def getTargetTime(target_dict, default_time):
@@ -222,7 +224,7 @@ def getTargetTime(target_dict, default_time):
         timestamp = default_time
     return timestamp
 
-def getLockVelocity(lock_dict, track_dict, lock_vel_pixels):
+def getLockVelocity(lock_dict, track_dict, lock_vel_degs):
     lock_time = getTargetTime(lock_dict, 0)
     track_time = getTargetTime(track_dict, 0)
     if lock_time > 0 and track_time > lock_time:
@@ -230,31 +232,33 @@ def getLockVelocity(lock_dict, track_dict, lock_vel_pixels):
         [lock_x, lock_y] = getBoxCenter(lock_dict)
         [track_x, track_y] = getBoxCenter(track_dict)
         # Averaged with the last estimate because box edges jitter a few pixels every frame
-        lock_vel_pixels = [0.5 * (lock_vel_pixels[0] + (track_x - lock_x) / delta_time),
-                           0.5 * (lock_vel_pixels[1] + (track_y - lock_y) / delta_time)]
-    return lock_vel_pixels
+        lock_vel_degs = [0.5 * (lock_vel_degs[0] + (track_x - lock_x) / delta_time),
+                         0.5 * (lock_vel_degs[1] + (track_y - lock_y) / delta_time)]
+    return lock_vel_degs
 
 
-def get_lock_match_score(lock_dict, target_dict, lock_vel_pixels = (0.0, 0.0),
+def get_lock_match_score(lock_dict, target_dict, lock_vel_degs = (0.0, 0.0),
                          signature_weight = LOCK_SIGNATURE_WEIGHT, position_weight = LOCK_POSITION_WEIGHT,
                          size_weight = LOCK_SIZE_WEIGHT, range_weight = LOCK_RANGE_WEIGHT):
     """ Score how likely a target is the locked target seen again
 
     A weighted average of up to four cues, each 0.0 to 1.0, over the cues set on
-    both sides:
+    both sides. Position and size come from the targets' source frame angles
+    (source_yaw_deg, source_pitch_deg, width_degs, height_degs).
     signature = nepi_img.get_target_match_score (color, shape, contour moments),
     position = 1 - (distance from the lock's predicted box center) / (allowed move),
-    floored at 0. The prediction moves the lock center by lock_vel_pixels over the
+    floored at 0. The prediction moves the lock center by lock_vel_degs over the
     time between the two timestamps. The allowed move is the lock box diagonal,
-    stretched in proportion to that time once it passes LOCK_MOVE_TIME_S.
+    at least LOCK_MIN_MOVE_DEG, stretched in proportion to that time once it
+    passes LOCK_MOVE_TIME_S.
     size = smaller box area / larger box area,
-    range = smaller range_m / larger range_m, only when both are set.
+    range = smaller source_range_m / larger source_range_m, only when both are set.
 
     Args:
         lock_dict (dict): The locked target, a Target msg as converted with
             nepi_sdk.convert_msg2dict
         target_dict (dict): A candidate target in the same form
-        lock_vel_pixels (list): Lock box center velocity [x, y] in pixels per second
+        lock_vel_degs (list): Lock box center velocity [yaw, pitch] in source frame deg per second
         signature_weight (float): Weight of the signature cue
         position_weight (float): Weight of the position cue
         size_weight (float): Weight of the size cue
@@ -284,9 +288,9 @@ def get_lock_match_score(lock_dict, target_dict, lock_vel_pixels = (0.0, 0.0),
             delta_time = target_time - lock_time
         [lock_x, lock_y] = getBoxCenter(lock_dict)
         [target_x, target_y] = getBoxCenter(target_dict)
-        distance = math.hypot(target_x - (lock_x + lock_vel_pixels[0] * delta_time),
-                              target_y - (lock_y + lock_vel_pixels[1] * delta_time))
-        allowed_move = max(math.hypot(lock_width, lock_height), 1.0) * max(1.0, delta_time / LOCK_MOVE_TIME_S)
+        distance = math.hypot(target_x - (lock_x + lock_vel_degs[0] * delta_time),
+                              target_y - (lock_y + lock_vel_degs[1] * delta_time))
+        allowed_move = max(math.hypot(lock_width, lock_height), LOCK_MIN_MOVE_DEG) * max(1.0, delta_time / LOCK_MOVE_TIME_S)
         weighted_score += position_weight * max(0.0, 1.0 - distance / allowed_move)
         total_weight += position_weight
 
@@ -298,8 +302,8 @@ def get_lock_match_score(lock_dict, target_dict, lock_vel_pixels = (0.0, 0.0),
             total_weight += size_weight
 
     if range_weight > 0:
-        lock_range = lock_dict.get('range_m', -999)
-        target_range = target_dict.get('range_m', -999)
+        lock_range = lock_dict.get('source_range_m', -999)
+        target_range = target_dict.get('source_range_m', -999)
         if lock_range > 0 and target_range > 0:
             weighted_score += range_weight * min(lock_range, target_range) / float(max(lock_range, target_range))
             total_weight += range_weight
@@ -309,7 +313,7 @@ def get_lock_match_score(lock_dict, target_dict, lock_vel_pixels = (0.0, 0.0),
     return float(-999)
 
 
-def find_lock_match(targets_dict_list, lock_dict, min_score = 0.7, lock_vel_pixels = (0.0, 0.0),
+def find_lock_match(targets_dict_list, lock_dict, min_score = 0.7, lock_vel_degs = (0.0, 0.0),
                     signature_weight = LOCK_SIGNATURE_WEIGHT, position_weight = LOCK_POSITION_WEIGHT,
                     size_weight = LOCK_SIZE_WEIGHT, range_weight = LOCK_RANGE_WEIGHT):
     """ Find the target that best matches the locked target
@@ -321,7 +325,7 @@ def find_lock_match(targets_dict_list, lock_dict, min_score = 0.7, lock_vel_pixe
         targets_dict_list (list): Candidate target dicts
         lock_dict (dict): The locked target
         min_score (float): Lowest score accepted as the locked target
-        lock_vel_pixels (list): Lock box center velocity [x, y] in pixels per second
+        lock_vel_degs (list): Lock box center velocity [yaw, pitch] in source frame deg per second
         signature_weight (float): Weight of the signature cue
         position_weight (float): Weight of the position cue
         size_weight (float): Weight of the size cue
@@ -335,7 +339,7 @@ def find_lock_match(targets_dict_list, lock_dict, min_score = 0.7, lock_vel_pixe
     match_score = -999
     if lock_dict is not None and targets_dict_list is not None:
         for target_dict in targets_dict_list:
-            score = get_lock_match_score(lock_dict, target_dict, lock_vel_pixels = lock_vel_pixels,
+            score = get_lock_match_score(lock_dict, target_dict, lock_vel_degs = lock_vel_degs,
                                          signature_weight = signature_weight, position_weight = position_weight,
                                          size_weight = size_weight, range_weight = range_weight)
             if score != -999 and score >= min_score and score > match_score:

@@ -445,6 +445,9 @@ BLANK_NAVPOSE_TRACK_DICT = {
 BLANK_TRANSFORM_LIST = [0,0,0,0,0,0,0]
 
 
+#######################
+# NavPose Dict and Msg Helper Functions
+###########################################
 
 def clear_navpose_dict_comp(comp_name,npdata_dict):
     success = False
@@ -1005,7 +1008,8 @@ def update_navpose_dict_from_msg(name, navpose_dict, msg, transform_dict = None)
 
 
 #######################
-# Transpose Functions
+# NavPose Transform Functions
+###########################################
 
 def check_transform_dict(transform_dict):
   blank_transform = copy.deepcopy(BLANK_TRANSFORM_DICT)
@@ -1078,78 +1082,10 @@ def clear_offsets(transform_dict):
       transform_dict = copy.deepcopy(BLANK_TRANSFORM_DICT)
     return transform_dict
 
-def convert_transform_dict2list(transform_dict):
-
-    transform_list = copy.deepcopy(BLANK_TRANSFORM_LIST)
-    try:
-      transform_list[0] = transform_dict['x_m'] + transform_dict['x_m_offset']
-      transform_list[1] = transform_dict['y_m'] + transform_dict['y_m_offset']
-      transform_list[2] = transform_dict['z_m'] + transform_dict['z_m_offset']
-
-      transform_list[3] = transform_dict['roll_deg'] + transform_dict['roll_deg_offset']
-      transform_list[4] = transform_dict['pitch_deg'] + transform_dict['pitch_deg_offset']
-      transform_list[5] = transform_dict['yaw_deg'] + transform_dict['yaw_deg_offset']
-      transform_list[6] = transform_dict['heading_deg'] + transform_dict['heading_deg_offset']
-    except Exception as e:
-      logger.log_warn("Failed to convert Transform Data dict to list: " + str(e), throttle_s = 5.0)
-    return transform_list
-
-def convert_transform_dict2msg(transform_dict):
-  transform_dict = check_transform_dict(transform_dict)
-  transform_msg = Transform()
-  if transform_dict is not None:
-    #logger.log_warn("Creating Transform Msg from Dict", data = [transform_dict], throttle_s = 5.0)
-    try:
-
-      transform_msg.x_m = transform_dict['x_m'] 
-      transform_msg.y_m = transform_dict['y_m']
-      transform_msg.z_m = transform_dict['z_m']
-
-      transform_msg.x_invert = transform_dict['x_invert'] 
-      transform_msg.y_invert = transform_dict['y_invert']
-      transform_msg.z_invert = transform_dict['z_invert']
-
-      transform_msg.roll_deg = transform_dict['roll_deg']
-      transform_msg.pitch_deg = transform_dict['pitch_deg'] 
-      transform_msg.yaw_deg = transform_dict['yaw_deg']
-
-      transform_msg.roll_invert = transform_dict['roll_invert']
-      transform_msg.pitch_invert = transform_dict['pitch_invert'] 
-      transform_msg.yaw_invert = transform_dict['yaw_invert']
 
 
-      transform_msg.heading_deg = transform_dict['heading_deg'] 
-      transform_msg.heading_invert = transform_dict['heading_invert']
 
 
-      transform_msg.x_m_offset = transform_dict.get('x_m_offset',0)
-      transform_msg.y_m_offset = transform_dict.get('y_m_offset',0)
-      transform_msg.z_m_offset = transform_dict.get('z_m_offset',0)
-      transform_msg.roll_deg_offset = transform_dict.get('roll_deg_offset',0)
-      transform_msg.pitch_deg_offset = transform_dict.get('pitch_deg_offset',0)
-      transform_msg.yaw_deg_offset = transform_dict.get('yaw_deg_offset',0)
-      transform_msg.heading_deg_offset = transform_dict.get('heading_deg_offset',0)
-
-    except Exception as e:
-      logger.log_warn("Failed to convert Transform Data dict: " + str(e), throttle_s = 5.0)
-  return transform_msg
-
-def convert_transform_msg2list(transform_msg):
-  transform_list = copy.deepcopy(BLANK_TRANSFORM_LIST)
-  try:
-    msg_dict = nepi_sdk.convert_msg2dict(transform_msg)
-    transform_list[0] = msg_dict['x_m'] + msg_dict['x_m_offset']
-    transform_list[1] = msg_dict['y_m'] + msg_dict['y_m_offset']
-    transform_list[2] = msg_dict['z_m'] + msg_dict['z_m_offset']
-
-    transform_list[3] = msg_dict['roll_deg'] + msg_dict['roll_deg_offset']
-    transform_list[4] = msg_dict['pitch_deg'] + msg_dict['pitch_deg_offset']
-    transform_list[5] = msg_dict['yaw_deg'] + msg_dict['yaw_deg_offset']
-    transform_list[6] = msg_dict['heading_deg'] + msg_dict['heading_deg_offset']
-  
-  except Exception as e:
-    logger.log_warn("Failed to convert Transform Msg to list: " + str(e), throttle_s = 5.0)
-  return transform_list
 
 def transform_object_pose(current_pose, rpy_rotation, units='deg'):
     """
@@ -1183,7 +1119,6 @@ def transform_object_pose(current_pose, rpy_rotation, units='deg'):
     
     return [new_pos[0], new_pos[1], new_pos[2], 
             new_rpy[0], new_rpy[1], new_rpy[2]]
-
 
 
 def transform_navpose_dict(navpose_dict, transform_dict, is_pan_tilt = False):
@@ -1488,313 +1423,53 @@ def transform_pt_navpose_dict(navpose_dict, transform_dict = None, pt_transform_
 
 
 
+
+
+
 #######################
 # NavPose Data Helper Functions
+###########################################
 
 
-def convert_navpose_amsl2wgs84(navpose_dict):
-  if navpose_dict['frame_altitude'] == 'AMSL':
-    geopoint_in = GeoPoint()
-    geopoint_in.latitude = navpose_dict['latitude']
-    geopoint_in.longitude = navpose_dict['longitude']
-    geopoint_in.altitude = navpose_dict['altitude_m']
-    geopoint_out = convert_amsl_to_wgs84(geopoint_in)
-    navpose_dict['latitude'] = geopoint_out.latitude
-    navpose_dict['longitude'] = geopoint_out.longitude
-    navpose_dict['altitude_m'] = geopoint_out.altitude
-    navpose_dict['frame_altitude'] = 'WGS84'
-  return navpose_dict
-
-def convert_navpose_wgs842amsl(navpose_dict):
-  if navpose_dict['frame_altitude'] == 'WGS84':
-    geopoint_in = GeoPoint()
-    geopoint_in.latitude = navpose_dict['latitude']
-    geopoint_in.longitude = navpose_dict['longitude']
-    geopoint_in.altitude = navpose_dict['altitude_m']
-    geopoint_out = convert_wgs84_to_amsl(geopoint_in)
-    navpose_dict['latitude'] = geopoint_out.latitude
-    navpose_dict['longitude'] = geopoint_out.longitude
-    navpose_dict['altitude_m'] = geopoint_out.altitude
-    navpose_dict['frame_altitude'] = 'AMSL'
-  return navpose_dict
+def clean_angle(deg):
+  if deg < -180:
+    deg = 360 + deg
+  elif deg > 180:
+    deg = deg - 360
+  return deg
 
 
-  
-### NavPose roll_deg and pitch_deg are always REP-103 FLU body angles (roll
-### about x forward, pitch about y left), whatever frame_nav says. Only yaw and
-### position change between ENU and NED, so both converters below pass roll and
-### pitch through unchanged. Each converter tags the dict's frame_nav with the
-### frame it converted to. Linear velocity takes the position's transform; the
-### roll and pitch rates pass through and the yaw rate changes sign.
-def convert_navpose_enu2ned(navpose_dict):
-  rpy_enu_d = [navpose_dict['roll_deg'], navpose_dict['pitch_deg'], navpose_dict['yaw_deg']]
-  yaw_ned_d = convert_yaw_enu2ned(rpy_enu_d[2])
-  rpy_ned_d = [rpy_enu_d[0],rpy_enu_d[1],yaw_ned_d]
-  [navpose_dict['roll_deg'], navpose_dict['pitch_deg'], navpose_dict['yaw_deg']] = rpy_ned_d
-
-  point_ned= [navpose_dict['y_m'], navpose_dict['x_m'], - navpose_dict['z_m']]
-  [navpose_dict['x_m'], navpose_dict['y_m'], navpose_dict['z_m']] = point_ned
-
-  if 'x_m_per_sec' in navpose_dict:
-    vel_ned = [navpose_dict['y_m_per_sec'], navpose_dict['x_m_per_sec'], - navpose_dict['z_m_per_sec']]
-    [navpose_dict['x_m_per_sec'], navpose_dict['y_m_per_sec'], navpose_dict['z_m_per_sec']] = vel_ned
-  if 'yaw_deg_per_sec' in navpose_dict:
-    navpose_dict['yaw_deg_per_sec'] = - navpose_dict['yaw_deg_per_sec']
-
-  navpose_dict['frame_nav'] = 'NED'
-  return navpose_dict
-
-def convert_navpose_ned2enu(navpose_dict):
-  rpy_ned_d = [navpose_dict['roll_deg'], navpose_dict['pitch_deg'], navpose_dict['yaw_deg']]
-  yaw_enu_d = convert_yaw_ned2enu(rpy_ned_d[2])
-  rpy_enu_d = [rpy_ned_d[0],rpy_ned_d[1],yaw_enu_d]
-  [navpose_dict['roll_deg'], navpose_dict['pitch_deg'], navpose_dict['yaw_deg']] = rpy_enu_d
-
-  point_enu = [navpose_dict['y_m'], navpose_dict['x_m'], - navpose_dict['z_m']]
-  [navpose_dict['x_m'], navpose_dict['y_m'], navpose_dict['z_m']] = point_enu
-
-  if 'x_m_per_sec' in navpose_dict:
-    vel_enu = [navpose_dict['y_m_per_sec'], navpose_dict['x_m_per_sec'], - navpose_dict['z_m_per_sec']]
-    [navpose_dict['x_m_per_sec'], navpose_dict['y_m_per_sec'], navpose_dict['z_m_per_sec']] = vel_enu
-  if 'yaw_deg_per_sec' in navpose_dict:
-    navpose_dict['yaw_deg_per_sec'] = - navpose_dict['yaw_deg_per_sec']
-
-  navpose_dict['frame_nav'] = 'ENU'
-  return navpose_dict
+def rotate_enu_point(xyz_vector, angle_deg, axis='z'):
+    theta = np.radians(angle_deg)
+    c, s = np.cos(theta), np.sin(theta)
+    
+    if axis == 'x': # East
+        R = np.array([[1, 0, 0], [0, c, -s], [0, s, c]])
+    elif axis == 'y': # North
+        R = np.array([[c, 0, s], [0, 1, 0], [-s, 0, c]])
+    elif axis == 'z': # Up
+        R = np.array([[c, -s, 0], [s, c, 0], [0, 0, 1]])
+    else:
+        raise ValueError("Axis must be 'x', 'y', or 'z'")
+    new_vector = np.dot(R, xyz_vector).tolist()
+    return new_vector
 
 
+def rotate_enu_angles(rpy_vector, angle_deg, axis='z'):
+    theta = np.radians(angle_deg)
+    c, s = np.cos(theta), np.sin(theta)
+    
+    if axis == 'x': # East
+        R = np.array([[1, 0, 0], [0, c, -s], [0, s, c]])
+    elif axis == 'y': # North
+        R = np.array([[c, 0, s], [0, 1, 0], [-s, 0, c]])
+    elif axis == 'z': # Up
+        R = np.array([[c, -s, 0], [s, c, 0], [0, 0, 1]])
+    else:
+        raise ValueError("Axis must be 'x', 'y', or 'z'")
+    new_vector = np.dot(R, rpy_vector).tolist()
 
-def convert_navpose_dict2msg(npdata_dict, timestamp = None, name = None, description = None):
-
-  navpose_dict = copy.deepcopy(BLANK_NAVPOSE_DICT)
-  if npdata_dict is None:
-    npdata_dict = dict()
-
-  for key in navpose_dict.keys():
-    if key in npdata_dict.keys():
-      try:
-        if int(float(npdata_dict[key])) == -999:
-          npdata_dict[key] = 0
-      except:
-        pass
-      navpose_dict[key] = npdata_dict[key]
-
-
-  if timestamp is None:
-    timestamp = nepi_utils.get_time()
-  npdata_msg = None
-
-  if name is not None:
-    navpose_dict['navpose_frame'] = str(name)
-  if description is not None:
-    navpose_dict['navpose_description'] = str(description)
- 
-
-  np_msg = NavPose()
-  np_msg.timestamp = timestamp
-  np_msg.navpose_frame = navpose_dict['navpose_frame']
-  np_msg.navpose_description = navpose_dict['navpose_description']
-  np_msg.frame_nav = navpose_dict['frame_nav']
-  np_msg.frame_altitude = navpose_dict['frame_altitude']
-  np_msg.frame_depth = navpose_dict['frame_depth']
-
-  np_msg.geoid_height_meters = navpose_dict['geoid_height_meters']
-  np_msg.transform = convert_transform_dict2msg(navpose_dict['transform'])
-
-  np_msg.has_heading = navpose_dict['has_heading']
-  np_msg.time_heading = navpose_dict['time_heading'] if np_msg.has_heading else 0.0
-  np_msg.heading_deg = round(navpose_dict['heading_deg'],3) if np_msg.has_heading else -999
-  np_msg.heading_deg_per_sec = round(navpose_dict['heading_deg_per_sec'],3) if np_msg.has_heading else -999
-  np_msg.heading_m_per_sec = round(navpose_dict['heading_m_per_sec'],3) if np_msg.has_heading else -999
-
-  np_msg.has_orientation = navpose_dict['has_orientation']
-  np_msg.time_orientation = navpose_dict['time_orientation'] if np_msg.has_orientation else 0.0
-  np_msg.roll_deg = round(navpose_dict['roll_deg'],3) if np_msg.has_orientation else -999
-  np_msg.pitch_deg = round(navpose_dict['pitch_deg'],3) if np_msg.has_orientation else -999
-  np_msg.yaw_deg = round(navpose_dict['yaw_deg'],3) if np_msg.has_orientation else -999
-  np_msg.roll_deg_per_sec = round(navpose_dict['roll_deg_per_sec'],3) if np_msg.has_orientation else -999
-  np_msg.pitch_deg_per_sec = round(navpose_dict['pitch_deg_per_sec'],3) if np_msg.has_orientation else -999
-  np_msg.yaw_deg_per_sec = round(navpose_dict['yaw_deg_per_sec'],3) if np_msg.has_orientation else -999
-
-  np_msg.has_position = navpose_dict['has_position']
-  np_msg.time_position = navpose_dict['time_position'] if np_msg.has_position else 0.0
-  np_msg.x_m = round(navpose_dict['x_m'],3) if np_msg.has_position else -999
-  np_msg.y_m = round(navpose_dict['y_m'],3) if np_msg.has_position else -999
-  np_msg.z_m = round(navpose_dict['z_m'],3) if np_msg.has_position else -999
-  np_msg.has_velocity = (navpose_dict['has_velocity'] == True)
-  np_msg.time_velocity = navpose_dict['time_velocity'] if np_msg.has_velocity else 0.0
-  np_msg.x_m_per_sec = round(navpose_dict['x_m_per_sec'],3) if np_msg.has_velocity else -999
-  np_msg.y_m_per_sec = round(navpose_dict['y_m_per_sec'],3) if np_msg.has_velocity else -999
-  np_msg.z_m_per_sec = round(navpose_dict['z_m_per_sec'],3) if np_msg.has_velocity else -999
-
-  np_msg.has_location = navpose_dict['has_location']
-  np_msg.time_location = navpose_dict['time_location'] if np_msg.has_location else 0.0
-  np_msg.latitude = navpose_dict['latitude'] if np_msg.has_location else -999
-  np_msg.longitude = navpose_dict['longitude'] if np_msg.has_location else -999
-  np_msg.location_m_per_sec = navpose_dict['location_m_per_sec'] if np_msg.has_location else -999
-
-  np_msg.has_altitude = navpose_dict['has_altitude']
-  np_msg.time_altitude = navpose_dict['time_altitude'] if np_msg.has_altitude else 0.0
-  np_msg.altitude_m = round(navpose_dict['altitude_m'],3) if np_msg.has_altitude else -999
-  np_msg.altitude_m_per_sec = round(navpose_dict['altitude_m_per_sec'],3) if np_msg.has_altitude else -999
-
-  np_msg.has_depth = navpose_dict['has_depth']
-  np_msg.time_depth = navpose_dict['time_depth'] if np_msg.has_depth else 0.0
-  np_msg.depth_m = round(navpose_dict['depth_m'],3) if np_msg.has_depth else -999
-  np_msg.depth_m_per_sec = round(navpose_dict['depth_m_per_sec'],3) if np_msg.has_depth else -999
-
-  np_msg.has_pan_tilt = navpose_dict['has_pan_tilt']
-  np_msg.time_pan_tilt = navpose_dict['time_pan_tilt'] if np_msg.has_pan_tilt else 0.0
-  np_msg.pt_transform = convert_transform_dict2msg(navpose_dict['pt_transform'])
-  np_msg.pan_deg = round(navpose_dict['pan_deg'],3) if np_msg.has_pan_tilt else -999
-  np_msg.tilt_deg = round(navpose_dict['tilt_deg'],3) if np_msg.has_pan_tilt else -999
-  np_msg.pan_deg_per_sec = round(navpose_dict['pan_deg_per_sec'],3) if np_msg.has_pan_tilt else -999
-  np_msg.tilt_deg_per_sec = round(navpose_dict['tilt_deg_per_sec'],3) if np_msg.has_pan_tilt else -999
-
-  np_msg.pan_tilt_latitude = round(navpose_dict['pan_tilt_latitude'],3) if np_msg.has_pan_tilt else 0.0
-  np_msg.pan_tilt_longitude = round(navpose_dict['pan_tilt_longitude'],3) if np_msg.has_pan_tilt else 0.0
-  np_msg.pan_tilt_location_m_per_sec = round(navpose_dict['pan_tilt_location_m_per_sec'],3) if np_msg.has_pan_tilt else 0.0
-
-  np_msg.pan_tilt_heading_deg = round(navpose_dict['pan_tilt_heading_deg'],3) if np_msg.has_pan_tilt else 0.0
-  np_msg.pan_tilt_heading_deg_per_sec = round(navpose_dict['pan_tilt_heading_deg_per_sec'],3) if np_msg.has_pan_tilt else 0.0
-  np_msg.pan_tilt_heading_m_per_sec = round(navpose_dict['pan_tilt_heading_m_per_sec'],3) if np_msg.has_pan_tilt else 0.0
-
-  np_msg.pan_tilt_x_m = round(navpose_dict['pan_tilt_x_m'],3) if np_msg.has_pan_tilt else 0.0
-  np_msg.pan_tilt_y_m = round(navpose_dict['pan_tilt_y_m'],3) if np_msg.has_pan_tilt else 0.0
-  np_msg.pan_tilt_z_m = round(navpose_dict['pan_tilt_z_m'],3) if np_msg.has_pan_tilt else 0.0
-  np_msg.pan_tilt_x_m_per_sec = round(navpose_dict['pan_tilt_x_m_per_sec'],3) if np_msg.has_pan_tilt else 0.0
-  np_msg.pan_tilt_y_m_per_sec = round(navpose_dict['pan_tilt_y_m_per_sec'],3) if np_msg.has_pan_tilt else 0.0
-  np_msg.pan_tilt_z_m_per_sec = round(navpose_dict['pan_tilt_z_m_per_sec'],3) if np_msg.has_pan_tilt else 0.0
-
-  np_msg.pan_tilt_roll_deg = round(navpose_dict['pan_tilt_roll_deg'],3) if np_msg.has_pan_tilt else 0.0
-  np_msg.pan_tilt_pitch_deg = round(navpose_dict['pan_tilt_pitch_deg'],3) if np_msg.has_pan_tilt else 0.0
-  np_msg.pan_tilt_yaw_deg = round(navpose_dict['pan_tilt_yaw_deg'],3) if np_msg.has_pan_tilt else 0.0
-  np_msg.pan_tilt_roll_deg_per_sec = round(navpose_dict['pan_tilt_roll_deg_per_sec'],3) if np_msg.has_pan_tilt else 0.0
-  np_msg.pan_tilt_pitch_deg_per_sec = round(navpose_dict['pan_tilt_pitch_deg_per_sec'],3) if np_msg.has_pan_tilt else 0.0
-  np_msg.pan_tilt_yaw_deg_per_sec = round(navpose_dict['pan_tilt_yaw_deg_per_sec'],3) if np_msg.has_pan_tilt else 0.0
-
-  np_msg.pan_tilt_altitude_m = round(navpose_dict['pan_tilt_altitude_m'],3) if np_msg.has_pan_tilt else 0.0
-  np_msg.pan_tilt_altitude_m_per_sec = round(navpose_dict['pan_tilt_altitude_m_per_sec'],3) if np_msg.has_pan_tilt else 0.0
-
-  np_msg.pan_tilt_depth_m = round(navpose_dict['pan_tilt_depth_m'],3) if np_msg.has_pan_tilt else 0.0
-  np_msg.pan_tilt_depth_m_per_sec = round(navpose_dict['pan_tilt_depth_m_per_sec'],3) if np_msg.has_pan_tilt else 0.0
-
-
-  #logger.log_warn("Created NavPose msg", data = np_msg, throttle_s = 5.0)
-  return np_msg
-
-
-def convert_navpose_msg2dict(np_msg):
-  if np_msg is None:
-    return None
-  try:
-    npdata_dict = copy.deepcopy(BLANK_NAVPOSE_DICT)
-    npdata_dict['timestamp'] = np_msg.timestamp
-    npdata_dict['navpose_frame'] = np_msg.navpose_frame
-    npdata_dict['navpose_description'] = np_msg.navpose_description
-    npdata_dict['frame_nav'] = np_msg.frame_nav
-    npdata_dict['frame_altitude'] = np_msg.frame_altitude
-    npdata_dict['frame_depth'] = np_msg.frame_depth
-    npdata_dict['geoid_height_meters'] = np_msg.geoid_height_meters
-    npdata_dict['transform'] = nepi_sdk.convert_msg2dict(np_msg.transform)
-
-    npdata_dict['has_location'] = np_msg.has_location
-    npdata_dict['time_location'] = np_msg.time_location
-    npdata_dict['latitude'] = np_msg.latitude
-    npdata_dict['longitude'] = np_msg.longitude
-    npdata_dict['location_m_per_sec'] = np_msg.location_m_per_sec
-
-    npdata_dict['has_heading'] = np_msg.has_heading
-    npdata_dict['time_heading'] = np_msg.time_heading
-    npdata_dict['heading_deg'] = np_msg.heading_deg
-    npdata_dict['heading_deg_per_sec'] = np_msg.heading_deg_per_sec
-    npdata_dict['heading_m_per_sec'] = np_msg.heading_m_per_sec
-
-    npdata_dict['has_orientation'] = np_msg.has_orientation
-    npdata_dict['time_orientation'] = np_msg.time_orientation
-    npdata_dict['roll_deg'] = np_msg.roll_deg
-    npdata_dict['pitch_deg'] = np_msg.pitch_deg
-    npdata_dict['yaw_deg'] = np_msg.yaw_deg
-    npdata_dict['roll_deg_per_sec'] = np_msg.roll_deg_per_sec
-    npdata_dict['pitch_deg_per_sec'] = np_msg.pitch_deg_per_sec
-    npdata_dict['yaw_deg_per_sec'] = np_msg.yaw_deg_per_sec
-
-    npdata_dict['has_position'] = np_msg.has_position
-    npdata_dict['time_position'] = np_msg.time_position
-    npdata_dict['x_m'] = np_msg.x_m
-    npdata_dict['y_m'] = np_msg.y_m
-    npdata_dict['z_m'] = np_msg.z_m
-
-    npdata_dict['has_velocity'] = np_msg.has_velocity
-    npdata_dict['time_velocity'] = np_msg.time_velocity
-    npdata_dict['x_m_per_sec'] = np_msg.x_m_per_sec
-    npdata_dict['y_m_per_sec'] = np_msg.y_m_per_sec
-    npdata_dict['z_m_per_sec'] = np_msg.z_m_per_sec
-
-    npdata_dict['has_altitude'] = np_msg.has_altitude
-    npdata_dict['time_altitude'] = np_msg.time_altitude
-    npdata_dict['altitude_m'] = np_msg.altitude_m
-    npdata_dict['altitude_m_per_sec'] = np_msg.altitude_m_per_sec
-
-    npdata_dict['has_depth'] = np_msg.has_depth
-    npdata_dict['time_depth'] = np_msg.time_depth
-    npdata_dict['depth_m'] = np_msg.depth_m
-    npdata_dict['depth_m_per_sec'] = np_msg.depth_m_per_sec
-
-    npdata_dict['has_pan_tilt'] = np_msg.has_pan_tilt
-    npdata_dict['pt_transform'] = nepi_sdk.convert_msg2dict(np_msg.pt_transform)
-    npdata_dict['pan_deg'] = np_msg.pan_deg
-    npdata_dict['tilt_deg'] = np_msg.tilt_deg
-    npdata_dict['pan_deg_per_sec'] = np_msg.pan_deg
-    npdata_dict['tilt_deg_per_sec'] = np_msg.tilt_deg    
-
-    npdata_dict['pan_tilt_latitude'] = np_msg.pan_tilt_latitude
-    npdata_dict['pan_tilt_longitude'] = np_msg.pan_tilt_longitude
-    npdata_dict['pan_tilt_location_m_per_sec'] = np_msg.pan_tilt_location_m_per_sec
-    npdata_dict['pan_tilt_heading_deg'] = np_msg.pan_tilt_heading_deg
-    npdata_dict['pan_tilt_heading_deg_per_sec'] = np_msg.pan_tilt_heading_deg_per_sec
-    npdata_dict['pan_tilt_heading_m_per_sec'] = np_msg.pan_tilt_heading_m_per_sec
-
-    npdata_dict['pan_tilt_roll_deg'] = np_msg.pan_tilt_roll_deg
-    npdata_dict['pan_tilt_pitch_deg'] = np_msg.pan_tilt_pitch_deg
-    npdata_dict['pan_tilt_yaw_deg'] = np_msg.pan_tilt_yaw_deg
-    npdata_dict['pan_tilt_roll_deg_per_sec'] = np_msg.pan_tilt_roll_deg_per_sec
-    npdata_dict['pan_tilt_pitch_deg_per_sec'] = np_msg.pan_tilt_pitch_deg_per_sec
-    npdata_dict['pan_tilt_yaw_deg_per_sec'] = np_msg.pan_tilt_yaw_deg_per_sec
-
-    npdata_dict['pan_tilt_x_m'] = np_msg.pan_tilt_x_m
-    npdata_dict['pan_tilt_y_m'] = np_msg.pan_tilt_y_m
-    npdata_dict['pan_tilt_z_m'] = np_msg.pan_tilt_z_m
-    npdata_dict['pan_tilt_x_m_per_sec'] = np_msg.pan_tilt_x_m_per_sec
-    npdata_dict['pan_tilt_y_m_per_sec'] = np_msg.pan_tilt_y_m_per_sec
-    npdata_dict['pan_tilt_z_m_per_sec'] = np_msg.pan_tilt_z_m_per_sec
-
-    npdata_dict['pan_tilt_altitude_m'] = np_msg.pan_tilt_altitude_m
-    npdata_dict['pan_tilt_altitude_m_per_sec'] = np_msg.pan_tilt_altitude_m_per_sec
-
-    npdata_dict['pan_tilt_depth_m'] = np_msg.pan_tilt_depth_m
-    npdata_dict['pan_tilt_depth_m_per_sec'] = np_msg.pan_tilt_depth_m_per_sec
-
-  except Exception as e:
-    logger.log_warn("Failed to convert NavPose msg to dict: " + str(e), throttle_s = 5.0)
-    return None
-  for key in npdata_dict.keys():
-    if npdata_dict[key] == -999:
-      npdata_dict[key] = 0
-  
-  return npdata_dict
-
-
-def convert_navposes_msg2dict(npsdata_msg):
-  npsdata_dict = None
-  for npdata_msg in npsdata_msg:
-    try:
-      npdata_dict = nepi_sdk.convert_msg2dict(npdata_msg)
-      del npdata_dict['header']
-      npsdata_dict[npdata_dict['name']] = npdata_dict
-    except Exception as e:
-      logger.log_warn("Failed to convert NavPose Data msg: " + str(e), throttle_s = 5.0)
-  return npsdata_dict
+    return new_vector
 
 
 def get_navpose_from_dict(npdata_dict, transform_dict = None):
@@ -1869,6 +1544,7 @@ def get_navpose_from_dict(npdata_dict, transform_dict = None):
 
   
   return navpose
+
 
 
 def get_sourcepose_from_dict(npdata_dict, transform_dict = None):
@@ -2132,9 +1808,6 @@ def get_navpose_track_msg_from_dict(navpose_dict):
     return track_msg
 
 
-#######################
-# NavPose Conversion Functions
-
 def get_navpose_geoid_height_at_geopoint(geopoint):
   single_position=LatLon(geopoint.latitude,geopoint.longitude)
   geoid_height = ginterpolator(single_position)
@@ -2167,130 +1840,7 @@ def get_xyz_from_rangebearings(range_m, azimuth_deg, elevation_deg):
 
     return x_m, y_m, z_m
 
-### The geoid height N (pygeodesy GeoidKarney) is the geoid's height above the
-### WGS84 ellipsoid, so ellipsoid height th = AMSL + N and AMSL = th - N.
-def convert_amsl_to_wgs84(geopoint_in):
-  geoid_height = get_navpose_geoid_height_at_geopoint(geopoint_in)
-  geopoint_out = GeoPoint()
-  geopoint_out.latitude = geopoint_in.latitude
-  geopoint_out.longitude = geopoint_in.longitude
-  geopoint_out.altitude = geopoint_in.altitude + geoid_height
-  return geopoint_out
-  
-def convert_wgs84_to_amsl(geopoint_in):
-  geoid_height = get_navpose_geoid_height_at_geopoint(geopoint_in)
-  geopoint_out = GeoPoint()
-  geopoint_out.latitude = geopoint_in.latitude
-  geopoint_out.longitude = geopoint_in.longitude
-  geopoint_out.altitude = geopoint_in.altitude - geoid_height
-  return geopoint_out
 
-
-
-### Function to Convert Quaternion Attitude to Roll, Pitch, Yaw Degrees
-def convert_quat2rpy(xyzw_attitude):
-  rpy_attitude_rad = tf.transformations.euler_from_quaternion(xyzw_attitude)
-  rpy_attitude_deg = np.array(rpy_attitude_rad) * 180/math.pi
-  roll_deg = rpy_attitude_deg[0] 
-  pitch_deg = rpy_attitude_deg[1] 
-  yaw_deg = rpy_attitude_deg[2]
-  return rpy_attitude_deg
-
-### Function to Convert Roll, Pitch, Yaw Degrees to Quaternion Attitude
-def convert_rpy2quat(rpy_attitude_deg):
-  roll_rad = math.radians(rpy_attitude_deg[0])
-  pitch_rad = math.radians(rpy_attitude_deg[1]) 
-  yaw_rad = math.radians(rpy_attitude_deg[2])
-  # Static xyz (sxyz), the same convention convert_quat2rpy reads back with
-  # euler_from_quaternion's default. The "ryzx" (pitch, yaw, roll) form
-  # agrees with it only when at most one angle is non-zero.
-  xyzw_attitude = tf.transformations.quaternion_from_euler(roll_rad,pitch_rad,yaw_rad,axes="sxyz")
-  #xyzw_attitude = tf.transformations.quaternion_from_euler(pitch_rad, yaw_rad, roll_rad, axes="ryzx")
-  return xyzw_attitude
-
-
-def clean_angle(deg):
-  if deg < -180:
-    deg = 360 + deg
-  elif deg > 180:
-    deg = deg - 360
-  return deg
-
-
-### Function to Convert Yaw NED to Yaw ENU
-def convert_yaw_ned2enu(yaw_ned_deg):
-  yaw_enu_deg = 90-yaw_ned_deg
-  if yaw_enu_deg < -180:
-    yaw_enu_deg = 360 + yaw_enu_deg
-  elif yaw_enu_deg > 180:
-    yaw_enu_deg = yaw_enu_deg - 360
-  return yaw_enu_deg
-
-### Function to Convert Yaw ENU to Yaw NED
-def convert_yaw_enu2ned(yaw_enu_deg):
-  yaw_ned_deg =  90-yaw_enu_deg
-  if yaw_ned_deg < -180:
-    yaw_ned_deg = 360 + yaw_ned_deg
-  elif yaw_ned_deg > 180:
-    yaw_ned_deg = yaw_ned_deg - 360
-  return yaw_ned_deg
-
-
-### Function to Convert Yaw from Body to ENU Frame
-def convert_yaw_body2enu(yaw_body_deg,cur_heading_deg):
-  # cur_heading_deg is a compass heading (0 = north, clockwise positive), whose
-  # ENU yaw is 90 - heading. Body yaw is counter-clockwise positive, the same
-  # sense as ENU yaw, so it adds. Heading 0, body yaw 0 gives 90 (north);
-  # heading 90, body yaw 10 gives 10.
-  cur_yaw_enu_deg = 90 - cur_heading_deg
-  yaw_enu_deg =  cur_yaw_enu_deg + yaw_body_deg
-  # Wrap to (-180, 180]
-  yaw_enu_deg = float(yaw_enu_deg) % 360.0
-  if yaw_enu_deg > 180.0:
-    yaw_enu_deg = yaw_enu_deg - 360.0
-  return yaw_enu_deg
-
-### Function to Convert Point from Body to ENU Frame
-def convert_point_body2enu(point_body_m,yaw_enu_deg):
-  point_bearing_enu_deg = yaw_enu_deg + math.degrees(math.atan2(point_body_m[1],point_body_m[0]))
-  point_bearing_enu_rad = math.radians(point_bearing_enu_deg)
-  xy_body_m = math.sqrt(point_body_m[0]**2 + point_body_m[1]**2)
-  x_enu_m = xy_body_m * math.cos(point_bearing_enu_rad)
-  y_enu_m = xy_body_m * math.sin(point_bearing_enu_rad)
-  point_enu_m = [x_enu_m,y_enu_m,point_body_m[2]]
-  return point_enu_m
-  
-### Function to Convert from ENU Frame to Point from Body
-def convert_point_enu2body(point_enu_m,yaw_enu_deg):
-  # Inverse of convert_point_body2enu: rotate by -yaw.
-  point_bearing_body_deg = math.degrees(math.atan2(point_enu_m[1],point_enu_m[0])) - yaw_enu_deg
-  point_bearing_body_rad = math.radians(point_bearing_body_deg)
-  xy_enu_m = math.sqrt(point_enu_m[0]**2 + point_enu_m[1]**2)
-  x_body_m = xy_enu_m * math.cos(point_bearing_body_rad)
-  y_body_m = xy_enu_m * math.sin(point_bearing_body_rad)
-  point_body_m = [x_body_m,y_body_m,point_enu_m[2]]
-  return point_body_m
-
-
-### Function to Convert Yaw from Body to NED Frame
-def convert_yaw_body2ned(yaw_body_deg,cur_heading_deg):
-  cur_yaw_ned_deg = cur_heading_deg
-  if cur_yaw_ned_deg > 180: # Convert to +-180
-    cur_yaw_ned_deg = cur_yaw_ned_deg - 360
-  yaw_ned_deg =  cur_yaw_ned_deg + yaw_body_deg
-  return yaw_ned_deg
-
-### Function to Convert Point from Body to NED Frame
-def convert_point_body2ned(point_body_m,yaw_ned_deg):
-  point_bearing_ned_deg = yaw_ned_deg - math.degrees(math.atan2(point_body_m[1],point_body_m[0]))
-  point_bearing_ned_rad = math.radians(point_bearing_ned_deg)
-  xy_body_m = math.sqrt(point_body_m[0]**2 + point_body_m[1]**2)
-  x_ned_m = xy_body_m * math.cos(point_bearing_ned_rad)
-  y_ned_m = xy_body_m * math.sin(point_bearing_ned_rad)
-  point_ned_m = [x_ned_m,y_ned_m,-point_body_m[2]]
-  return point_ned_m
-
-  
 ### Function to get new latlong at body relative point
 def get_geopoint_at_body_point(cur_geopoint_geo, cur_bearing_enu_deg, point_body_m):
   # cur_geopoint_geo is list [Lat,Long,Alt] with Alt passed through
@@ -2371,12 +1921,24 @@ def get_geopoint_at_enu_point(cur_geopoint_geo, point_enu_m):
   return  new_geopoint_geo
 
 
+def get_range_from_depth_enu(depth_m, pitch_deg = 0, yaw_deg = 0):
+    if depth_m == -999 or pitch_deg == -999 or yaw_deg == -999:
+        return depth_m
+
+    theta_x = np.deg2rad(yaw_deg)
+    theta_y = np.deg2rad(pitch_deg)
+
+    range_m = depth_m * np.sqrt(1.0 + np.tan(theta_x) ** 2 + np.tan(theta_y) ** 2)
+    return range_m
+
 ### Function to get distance between two geo latlong locations
-def distance_geopoints(geopoint1,geopoint2):
+def get_distance_from_geopoints(geopoint1,geopoint2):
   lat1 = math.radians(geopoint1[0])
-  lat2 = math.radians(geopoint2[0])
   lon1 = math.radians(geopoint1[1])
+
+  lat2 = math.radians(geopoint2[0])
   lon2 = math.radians(geopoint2[1])
+
   # Haversine formula 
   dlon = (lon2 - lon1)
   dlat = (lat2 - lat1)
@@ -2396,7 +1958,7 @@ def distance_geopoints(geopoint1,geopoint2):
   return(distance_m)
   
 ### Function to get point between two geo latlong locations
-def point_from_geopoints(geopoint1,geopoint2,heading_deg):
+def get_point_from_geopoints(geopoint1,geopoint2,heading_deg):
   lat1 = math.radians(geopoint1[0])
   lat2 = math.radians(geopoint2[0])
   lon1 = math.radians(geopoint1[1])
@@ -2418,35 +1980,505 @@ def point_from_geopoints(geopoint1,geopoint2,heading_deg):
 
   return delta_x_ned_m,delta_y_ned_m,delta_altitude_m
 
-
-def rotate_enu_point(xyz_vector, angle_deg, axis='z'):
-    theta = np.radians(angle_deg)
-    c, s = np.cos(theta), np.sin(theta)
-    
-    if axis == 'x': # East
-        R = np.array([[1, 0, 0], [0, c, -s], [0, s, c]])
-    elif axis == 'y': # North
-        R = np.array([[c, 0, s], [0, 1, 0], [-s, 0, c]])
-    elif axis == 'z': # Up
-        R = np.array([[c, -s, 0], [s, c, 0], [0, 0, 1]])
-    else:
-        raise ValueError("Axis must be 'x', 'y', or 'z'")
-    new_vector = np.dot(R, xyz_vector).tolist()
-    return new_vector
+#######################
+# NavPose Conversion Functions
+###########################################
 
 
-def rotate_enu_angles(rpy_vector, angle_deg, axis='z'):
-    theta = np.radians(angle_deg)
-    c, s = np.cos(theta), np.sin(theta)
-    
-    if axis == 'x': # East
-        R = np.array([[1, 0, 0], [0, c, -s], [0, s, c]])
-    elif axis == 'y': # North
-        R = np.array([[c, 0, s], [0, 1, 0], [-s, 0, c]])
-    elif axis == 'z': # Up
-        R = np.array([[c, -s, 0], [s, c, 0], [0, 0, 1]])
-    else:
-        raise ValueError("Axis must be 'x', 'y', or 'z'")
-    new_vector = np.dot(R, rpy_vector).tolist()
+def convert_navpose_dict2msg(npdata_dict, timestamp = None, name = None, description = None):
 
-    return new_vector
+  navpose_dict = copy.deepcopy(BLANK_NAVPOSE_DICT)
+  if npdata_dict is None:
+    npdata_dict = dict()
+
+  for key in navpose_dict.keys():
+    if key in npdata_dict.keys():
+      try:
+        if int(float(npdata_dict[key])) == -999:
+          npdata_dict[key] = 0
+      except:
+        pass
+      navpose_dict[key] = npdata_dict[key]
+
+
+  if timestamp is None:
+    timestamp = nepi_utils.get_time()
+  npdata_msg = None
+
+  if name is not None:
+    navpose_dict['navpose_frame'] = str(name)
+  if description is not None:
+    navpose_dict['navpose_description'] = str(description)
+ 
+
+  np_msg = NavPose()
+  np_msg.timestamp = timestamp
+  np_msg.navpose_frame = navpose_dict['navpose_frame']
+  np_msg.navpose_description = navpose_dict['navpose_description']
+  np_msg.frame_nav = navpose_dict['frame_nav']
+  np_msg.frame_altitude = navpose_dict['frame_altitude']
+  np_msg.frame_depth = navpose_dict['frame_depth']
+
+  np_msg.geoid_height_meters = navpose_dict['geoid_height_meters']
+  np_msg.transform = convert_transform_dict2msg(navpose_dict['transform'])
+
+  np_msg.has_heading = navpose_dict['has_heading']
+  np_msg.time_heading = navpose_dict['time_heading'] if np_msg.has_heading else 0.0
+  np_msg.heading_deg = round(navpose_dict['heading_deg'],3) if np_msg.has_heading else -999
+  np_msg.heading_deg_per_sec = round(navpose_dict['heading_deg_per_sec'],3) if np_msg.has_heading else -999
+  np_msg.heading_m_per_sec = round(navpose_dict['heading_m_per_sec'],3) if np_msg.has_heading else -999
+
+  np_msg.has_orientation = navpose_dict['has_orientation']
+  np_msg.time_orientation = navpose_dict['time_orientation'] if np_msg.has_orientation else 0.0
+  np_msg.roll_deg = round(navpose_dict['roll_deg'],3) if np_msg.has_orientation else -999
+  np_msg.pitch_deg = round(navpose_dict['pitch_deg'],3) if np_msg.has_orientation else -999
+  np_msg.yaw_deg = round(navpose_dict['yaw_deg'],3) if np_msg.has_orientation else -999
+  np_msg.roll_deg_per_sec = round(navpose_dict['roll_deg_per_sec'],3) if np_msg.has_orientation else -999
+  np_msg.pitch_deg_per_sec = round(navpose_dict['pitch_deg_per_sec'],3) if np_msg.has_orientation else -999
+  np_msg.yaw_deg_per_sec = round(navpose_dict['yaw_deg_per_sec'],3) if np_msg.has_orientation else -999
+
+  np_msg.has_position = navpose_dict['has_position']
+  np_msg.time_position = navpose_dict['time_position'] if np_msg.has_position else 0.0
+  np_msg.x_m = round(navpose_dict['x_m'],3) if np_msg.has_position else -999
+  np_msg.y_m = round(navpose_dict['y_m'],3) if np_msg.has_position else -999
+  np_msg.z_m = round(navpose_dict['z_m'],3) if np_msg.has_position else -999
+  np_msg.has_velocity = (navpose_dict['has_velocity'] == True)
+  np_msg.time_velocity = navpose_dict['time_velocity'] if np_msg.has_velocity else 0.0
+  np_msg.x_m_per_sec = round(navpose_dict['x_m_per_sec'],3) if np_msg.has_velocity else -999
+  np_msg.y_m_per_sec = round(navpose_dict['y_m_per_sec'],3) if np_msg.has_velocity else -999
+  np_msg.z_m_per_sec = round(navpose_dict['z_m_per_sec'],3) if np_msg.has_velocity else -999
+
+  np_msg.has_location = navpose_dict['has_location']
+  np_msg.time_location = navpose_dict['time_location'] if np_msg.has_location else 0.0
+  np_msg.latitude = navpose_dict['latitude'] if np_msg.has_location else -999
+  np_msg.longitude = navpose_dict['longitude'] if np_msg.has_location else -999
+  np_msg.location_m_per_sec = navpose_dict['location_m_per_sec'] if np_msg.has_location else -999
+
+  np_msg.has_altitude = navpose_dict['has_altitude']
+  np_msg.time_altitude = navpose_dict['time_altitude'] if np_msg.has_altitude else 0.0
+  np_msg.altitude_m = round(navpose_dict['altitude_m'],3) if np_msg.has_altitude else -999
+  np_msg.altitude_m_per_sec = round(navpose_dict['altitude_m_per_sec'],3) if np_msg.has_altitude else -999
+
+  np_msg.has_depth = navpose_dict['has_depth']
+  np_msg.time_depth = navpose_dict['time_depth'] if np_msg.has_depth else 0.0
+  np_msg.depth_m = round(navpose_dict['depth_m'],3) if np_msg.has_depth else -999
+  np_msg.depth_m_per_sec = round(navpose_dict['depth_m_per_sec'],3) if np_msg.has_depth else -999
+
+  np_msg.has_pan_tilt = navpose_dict['has_pan_tilt']
+  np_msg.time_pan_tilt = navpose_dict['time_pan_tilt'] if np_msg.has_pan_tilt else 0.0
+  np_msg.pt_transform = convert_transform_dict2msg(navpose_dict['pt_transform'])
+  np_msg.pan_deg = round(navpose_dict['pan_deg'],3) if np_msg.has_pan_tilt else -999
+  np_msg.tilt_deg = round(navpose_dict['tilt_deg'],3) if np_msg.has_pan_tilt else -999
+  np_msg.pan_deg_per_sec = round(navpose_dict['pan_deg_per_sec'],3) if np_msg.has_pan_tilt else -999
+  np_msg.tilt_deg_per_sec = round(navpose_dict['tilt_deg_per_sec'],3) if np_msg.has_pan_tilt else -999
+
+  np_msg.pan_tilt_latitude = round(navpose_dict['pan_tilt_latitude'],3) if np_msg.has_pan_tilt else 0.0
+  np_msg.pan_tilt_longitude = round(navpose_dict['pan_tilt_longitude'],3) if np_msg.has_pan_tilt else 0.0
+  np_msg.pan_tilt_location_m_per_sec = round(navpose_dict['pan_tilt_location_m_per_sec'],3) if np_msg.has_pan_tilt else 0.0
+
+  np_msg.pan_tilt_heading_deg = round(navpose_dict['pan_tilt_heading_deg'],3) if np_msg.has_pan_tilt else 0.0
+  np_msg.pan_tilt_heading_deg_per_sec = round(navpose_dict['pan_tilt_heading_deg_per_sec'],3) if np_msg.has_pan_tilt else 0.0
+  np_msg.pan_tilt_heading_m_per_sec = round(navpose_dict['pan_tilt_heading_m_per_sec'],3) if np_msg.has_pan_tilt else 0.0
+
+  np_msg.pan_tilt_x_m = round(navpose_dict['pan_tilt_x_m'],3) if np_msg.has_pan_tilt else 0.0
+  np_msg.pan_tilt_y_m = round(navpose_dict['pan_tilt_y_m'],3) if np_msg.has_pan_tilt else 0.0
+  np_msg.pan_tilt_z_m = round(navpose_dict['pan_tilt_z_m'],3) if np_msg.has_pan_tilt else 0.0
+  np_msg.pan_tilt_x_m_per_sec = round(navpose_dict['pan_tilt_x_m_per_sec'],3) if np_msg.has_pan_tilt else 0.0
+  np_msg.pan_tilt_y_m_per_sec = round(navpose_dict['pan_tilt_y_m_per_sec'],3) if np_msg.has_pan_tilt else 0.0
+  np_msg.pan_tilt_z_m_per_sec = round(navpose_dict['pan_tilt_z_m_per_sec'],3) if np_msg.has_pan_tilt else 0.0
+
+  np_msg.pan_tilt_roll_deg = round(navpose_dict['pan_tilt_roll_deg'],3) if np_msg.has_pan_tilt else 0.0
+  np_msg.pan_tilt_pitch_deg = round(navpose_dict['pan_tilt_pitch_deg'],3) if np_msg.has_pan_tilt else 0.0
+  np_msg.pan_tilt_yaw_deg = round(navpose_dict['pan_tilt_yaw_deg'],3) if np_msg.has_pan_tilt else 0.0
+  np_msg.pan_tilt_roll_deg_per_sec = round(navpose_dict['pan_tilt_roll_deg_per_sec'],3) if np_msg.has_pan_tilt else 0.0
+  np_msg.pan_tilt_pitch_deg_per_sec = round(navpose_dict['pan_tilt_pitch_deg_per_sec'],3) if np_msg.has_pan_tilt else 0.0
+  np_msg.pan_tilt_yaw_deg_per_sec = round(navpose_dict['pan_tilt_yaw_deg_per_sec'],3) if np_msg.has_pan_tilt else 0.0
+
+  np_msg.pan_tilt_altitude_m = round(navpose_dict['pan_tilt_altitude_m'],3) if np_msg.has_pan_tilt else 0.0
+  np_msg.pan_tilt_altitude_m_per_sec = round(navpose_dict['pan_tilt_altitude_m_per_sec'],3) if np_msg.has_pan_tilt else 0.0
+
+  np_msg.pan_tilt_depth_m = round(navpose_dict['pan_tilt_depth_m'],3) if np_msg.has_pan_tilt else 0.0
+  np_msg.pan_tilt_depth_m_per_sec = round(navpose_dict['pan_tilt_depth_m_per_sec'],3) if np_msg.has_pan_tilt else 0.0
+
+
+  #logger.log_warn("Created NavPose msg", data = np_msg, throttle_s = 5.0)
+  return np_msg
+
+
+def convert_navpose_msg2dict(np_msg):
+  if np_msg is None:
+    return None
+  try:
+    npdata_dict = copy.deepcopy(BLANK_NAVPOSE_DICT)
+    npdata_dict['timestamp'] = np_msg.timestamp
+    npdata_dict['navpose_frame'] = np_msg.navpose_frame
+    npdata_dict['navpose_description'] = np_msg.navpose_description
+    npdata_dict['frame_nav'] = np_msg.frame_nav
+    npdata_dict['frame_altitude'] = np_msg.frame_altitude
+    npdata_dict['frame_depth'] = np_msg.frame_depth
+    npdata_dict['geoid_height_meters'] = np_msg.geoid_height_meters
+    npdata_dict['transform'] = nepi_sdk.convert_msg2dict(np_msg.transform)
+
+    npdata_dict['has_location'] = np_msg.has_location
+    npdata_dict['time_location'] = np_msg.time_location
+    npdata_dict['latitude'] = np_msg.latitude
+    npdata_dict['longitude'] = np_msg.longitude
+    npdata_dict['location_m_per_sec'] = np_msg.location_m_per_sec
+
+    npdata_dict['has_heading'] = np_msg.has_heading
+    npdata_dict['time_heading'] = np_msg.time_heading
+    npdata_dict['heading_deg'] = np_msg.heading_deg
+    npdata_dict['heading_deg_per_sec'] = np_msg.heading_deg_per_sec
+    npdata_dict['heading_m_per_sec'] = np_msg.heading_m_per_sec
+
+    npdata_dict['has_orientation'] = np_msg.has_orientation
+    npdata_dict['time_orientation'] = np_msg.time_orientation
+    npdata_dict['roll_deg'] = np_msg.roll_deg
+    npdata_dict['pitch_deg'] = np_msg.pitch_deg
+    npdata_dict['yaw_deg'] = np_msg.yaw_deg
+    npdata_dict['roll_deg_per_sec'] = np_msg.roll_deg_per_sec
+    npdata_dict['pitch_deg_per_sec'] = np_msg.pitch_deg_per_sec
+    npdata_dict['yaw_deg_per_sec'] = np_msg.yaw_deg_per_sec
+
+    npdata_dict['has_position'] = np_msg.has_position
+    npdata_dict['time_position'] = np_msg.time_position
+    npdata_dict['x_m'] = np_msg.x_m
+    npdata_dict['y_m'] = np_msg.y_m
+    npdata_dict['z_m'] = np_msg.z_m
+
+    npdata_dict['has_velocity'] = np_msg.has_velocity
+    npdata_dict['time_velocity'] = np_msg.time_velocity
+    npdata_dict['x_m_per_sec'] = np_msg.x_m_per_sec
+    npdata_dict['y_m_per_sec'] = np_msg.y_m_per_sec
+    npdata_dict['z_m_per_sec'] = np_msg.z_m_per_sec
+
+    npdata_dict['has_altitude'] = np_msg.has_altitude
+    npdata_dict['time_altitude'] = np_msg.time_altitude
+    npdata_dict['altitude_m'] = np_msg.altitude_m
+    npdata_dict['altitude_m_per_sec'] = np_msg.altitude_m_per_sec
+
+    npdata_dict['has_depth'] = np_msg.has_depth
+    npdata_dict['time_depth'] = np_msg.time_depth
+    npdata_dict['depth_m'] = np_msg.depth_m
+    npdata_dict['depth_m_per_sec'] = np_msg.depth_m_per_sec
+
+    npdata_dict['has_pan_tilt'] = np_msg.has_pan_tilt
+    npdata_dict['pt_transform'] = nepi_sdk.convert_msg2dict(np_msg.pt_transform)
+    npdata_dict['pan_deg'] = np_msg.pan_deg
+    npdata_dict['tilt_deg'] = np_msg.tilt_deg
+    npdata_dict['pan_deg_per_sec'] = np_msg.pan_deg
+    npdata_dict['tilt_deg_per_sec'] = np_msg.tilt_deg    
+
+    npdata_dict['pan_tilt_latitude'] = np_msg.pan_tilt_latitude
+    npdata_dict['pan_tilt_longitude'] = np_msg.pan_tilt_longitude
+    npdata_dict['pan_tilt_location_m_per_sec'] = np_msg.pan_tilt_location_m_per_sec
+    npdata_dict['pan_tilt_heading_deg'] = np_msg.pan_tilt_heading_deg
+    npdata_dict['pan_tilt_heading_deg_per_sec'] = np_msg.pan_tilt_heading_deg_per_sec
+    npdata_dict['pan_tilt_heading_m_per_sec'] = np_msg.pan_tilt_heading_m_per_sec
+
+    npdata_dict['pan_tilt_roll_deg'] = np_msg.pan_tilt_roll_deg
+    npdata_dict['pan_tilt_pitch_deg'] = np_msg.pan_tilt_pitch_deg
+    npdata_dict['pan_tilt_yaw_deg'] = np_msg.pan_tilt_yaw_deg
+    npdata_dict['pan_tilt_roll_deg_per_sec'] = np_msg.pan_tilt_roll_deg_per_sec
+    npdata_dict['pan_tilt_pitch_deg_per_sec'] = np_msg.pan_tilt_pitch_deg_per_sec
+    npdata_dict['pan_tilt_yaw_deg_per_sec'] = np_msg.pan_tilt_yaw_deg_per_sec
+
+    npdata_dict['pan_tilt_x_m'] = np_msg.pan_tilt_x_m
+    npdata_dict['pan_tilt_y_m'] = np_msg.pan_tilt_y_m
+    npdata_dict['pan_tilt_z_m'] = np_msg.pan_tilt_z_m
+    npdata_dict['pan_tilt_x_m_per_sec'] = np_msg.pan_tilt_x_m_per_sec
+    npdata_dict['pan_tilt_y_m_per_sec'] = np_msg.pan_tilt_y_m_per_sec
+    npdata_dict['pan_tilt_z_m_per_sec'] = np_msg.pan_tilt_z_m_per_sec
+
+    npdata_dict['pan_tilt_altitude_m'] = np_msg.pan_tilt_altitude_m
+    npdata_dict['pan_tilt_altitude_m_per_sec'] = np_msg.pan_tilt_altitude_m_per_sec
+
+    npdata_dict['pan_tilt_depth_m'] = np_msg.pan_tilt_depth_m
+    npdata_dict['pan_tilt_depth_m_per_sec'] = np_msg.pan_tilt_depth_m_per_sec
+
+  except Exception as e:
+    logger.log_warn("Failed to convert NavPose msg to dict: " + str(e), throttle_s = 5.0)
+    return None
+  for key in npdata_dict.keys():
+    if npdata_dict[key] == -999:
+      npdata_dict[key] = 0
+  
+  return npdata_dict
+
+
+def convert_navposes_msg2dict(npsdata_msg):
+  npsdata_dict = None
+  for npdata_msg in npsdata_msg:
+    try:
+      npdata_dict = nepi_sdk.convert_msg2dict(npdata_msg)
+      del npdata_dict['header']
+      npsdata_dict[npdata_dict['name']] = npdata_dict
+    except Exception as e:
+      logger.log_warn("Failed to convert NavPose Data msg: " + str(e), throttle_s = 5.0)
+  return npsdata_dict
+
+def convert_navpose_amsl2wgs84(navpose_dict):
+  if navpose_dict['frame_altitude'] == 'AMSL':
+    geopoint_in = GeoPoint()
+    geopoint_in.latitude = navpose_dict['latitude']
+    geopoint_in.longitude = navpose_dict['longitude']
+    geopoint_in.altitude = navpose_dict['altitude_m']
+    geopoint_out = convert_amsl_to_wgs84(geopoint_in)
+    navpose_dict['latitude'] = geopoint_out.latitude
+    navpose_dict['longitude'] = geopoint_out.longitude
+    navpose_dict['altitude_m'] = geopoint_out.altitude
+    navpose_dict['frame_altitude'] = 'WGS84'
+  return navpose_dict
+
+def convert_navpose_wgs842amsl(navpose_dict):
+  if navpose_dict['frame_altitude'] == 'WGS84':
+    geopoint_in = GeoPoint()
+    geopoint_in.latitude = navpose_dict['latitude']
+    geopoint_in.longitude = navpose_dict['longitude']
+    geopoint_in.altitude = navpose_dict['altitude_m']
+    geopoint_out = convert_wgs84_to_amsl(geopoint_in)
+    navpose_dict['latitude'] = geopoint_out.latitude
+    navpose_dict['longitude'] = geopoint_out.longitude
+    navpose_dict['altitude_m'] = geopoint_out.altitude
+    navpose_dict['frame_altitude'] = 'AMSL'
+  return navpose_dict
+
+
+  
+### NavPose roll_deg and pitch_deg are always REP-103 FLU body angles (roll
+### about x forward, pitch about y left), whatever frame_nav says. Only yaw and
+### position change between ENU and NED, so both converters below pass roll and
+### pitch through unchanged. Each converter tags the dict's frame_nav with the
+### frame it converted to. Linear velocity takes the position's transform; the
+### roll and pitch rates pass through and the yaw rate changes sign.
+def convert_navpose_enu2ned(navpose_dict):
+  rpy_enu_d = [navpose_dict['roll_deg'], navpose_dict['pitch_deg'], navpose_dict['yaw_deg']]
+  yaw_ned_d = convert_yaw_enu2ned(rpy_enu_d[2])
+  rpy_ned_d = [rpy_enu_d[0],rpy_enu_d[1],yaw_ned_d]
+  [navpose_dict['roll_deg'], navpose_dict['pitch_deg'], navpose_dict['yaw_deg']] = rpy_ned_d
+
+  point_ned= [navpose_dict['y_m'], navpose_dict['x_m'], - navpose_dict['z_m']]
+  [navpose_dict['x_m'], navpose_dict['y_m'], navpose_dict['z_m']] = point_ned
+
+  if 'x_m_per_sec' in navpose_dict:
+    vel_ned = [navpose_dict['y_m_per_sec'], navpose_dict['x_m_per_sec'], - navpose_dict['z_m_per_sec']]
+    [navpose_dict['x_m_per_sec'], navpose_dict['y_m_per_sec'], navpose_dict['z_m_per_sec']] = vel_ned
+  if 'yaw_deg_per_sec' in navpose_dict:
+    navpose_dict['yaw_deg_per_sec'] = - navpose_dict['yaw_deg_per_sec']
+
+  navpose_dict['frame_nav'] = 'NED'
+  return navpose_dict
+
+def convert_navpose_ned2enu(navpose_dict):
+  rpy_ned_d = [navpose_dict['roll_deg'], navpose_dict['pitch_deg'], navpose_dict['yaw_deg']]
+  yaw_enu_d = convert_yaw_ned2enu(rpy_ned_d[2])
+  rpy_enu_d = [rpy_ned_d[0],rpy_ned_d[1],yaw_enu_d]
+  [navpose_dict['roll_deg'], navpose_dict['pitch_deg'], navpose_dict['yaw_deg']] = rpy_enu_d
+
+  point_enu = [navpose_dict['y_m'], navpose_dict['x_m'], - navpose_dict['z_m']]
+  [navpose_dict['x_m'], navpose_dict['y_m'], navpose_dict['z_m']] = point_enu
+
+  if 'x_m_per_sec' in navpose_dict:
+    vel_enu = [navpose_dict['y_m_per_sec'], navpose_dict['x_m_per_sec'], - navpose_dict['z_m_per_sec']]
+    [navpose_dict['x_m_per_sec'], navpose_dict['y_m_per_sec'], navpose_dict['z_m_per_sec']] = vel_enu
+  if 'yaw_deg_per_sec' in navpose_dict:
+    navpose_dict['yaw_deg_per_sec'] = - navpose_dict['yaw_deg_per_sec']
+
+  navpose_dict['frame_nav'] = 'ENU'
+  return navpose_dict
+
+
+
+
+### The geoid height N (pygeodesy GeoidKarney) is the geoid's height above the
+### WGS84 ellipsoid, so ellipsoid height th = AMSL + N and AMSL = th - N.
+def convert_amsl_to_wgs84(geopoint_in):
+  geoid_height = get_navpose_geoid_height_at_geopoint(geopoint_in)
+  geopoint_out = GeoPoint()
+  geopoint_out.latitude = geopoint_in.latitude
+  geopoint_out.longitude = geopoint_in.longitude
+  geopoint_out.altitude = geopoint_in.altitude + geoid_height
+  return geopoint_out
+  
+def convert_wgs84_to_amsl(geopoint_in):
+  geoid_height = get_navpose_geoid_height_at_geopoint(geopoint_in)
+  geopoint_out = GeoPoint()
+  geopoint_out.latitude = geopoint_in.latitude
+  geopoint_out.longitude = geopoint_in.longitude
+  geopoint_out.altitude = geopoint_in.altitude - geoid_height
+  return geopoint_out
+
+
+
+### Function to Convert Quaternion Attitude to Roll, Pitch, Yaw Degrees
+def convert_quat2rpy(xyzw_attitude):
+  rpy_attitude_rad = tf.transformations.euler_from_quaternion(xyzw_attitude)
+  rpy_attitude_deg = np.array(rpy_attitude_rad) * 180/math.pi
+  roll_deg = rpy_attitude_deg[0] 
+  pitch_deg = rpy_attitude_deg[1] 
+  yaw_deg = rpy_attitude_deg[2]
+  return rpy_attitude_deg
+
+### Function to Convert Roll, Pitch, Yaw Degrees to Quaternion Attitude
+def convert_rpy2quat(rpy_attitude_deg):
+  roll_rad = math.radians(rpy_attitude_deg[0])
+  pitch_rad = math.radians(rpy_attitude_deg[1]) 
+  yaw_rad = math.radians(rpy_attitude_deg[2])
+  # Static xyz (sxyz), the same convention convert_quat2rpy reads back with
+  # euler_from_quaternion's default. The "ryzx" (pitch, yaw, roll) form
+  # agrees with it only when at most one angle is non-zero.
+  xyzw_attitude = tf.transformations.quaternion_from_euler(roll_rad,pitch_rad,yaw_rad,axes="sxyz")
+  #xyzw_attitude = tf.transformations.quaternion_from_euler(pitch_rad, yaw_rad, roll_rad, axes="ryzx")
+  return xyzw_attitude
+
+
+
+
+### Function to Convert Yaw NED to Yaw ENU
+def convert_yaw_ned2enu(yaw_ned_deg):
+  yaw_enu_deg = 90-yaw_ned_deg
+  if yaw_enu_deg < -180:
+    yaw_enu_deg = 360 + yaw_enu_deg
+  elif yaw_enu_deg > 180:
+    yaw_enu_deg = yaw_enu_deg - 360
+  return yaw_enu_deg
+
+### Function to Convert Yaw ENU to Yaw NED
+def convert_yaw_enu2ned(yaw_enu_deg):
+  yaw_ned_deg =  90-yaw_enu_deg
+  if yaw_ned_deg < -180:
+    yaw_ned_deg = 360 + yaw_ned_deg
+  elif yaw_ned_deg > 180:
+    yaw_ned_deg = yaw_ned_deg - 360
+  return yaw_ned_deg
+
+
+### Function to Convert Yaw from Body to ENU Frame
+def convert_yaw_body2enu(yaw_body_deg,cur_heading_deg):
+  # cur_heading_deg is a compass heading (0 = north, clockwise positive), whose
+  # ENU yaw is 90 - heading. Body yaw is counter-clockwise positive, the same
+  # sense as ENU yaw, so it adds. Heading 0, body yaw 0 gives 90 (north);
+  # heading 90, body yaw 10 gives 10.
+  cur_yaw_enu_deg = 90 - cur_heading_deg
+  yaw_enu_deg =  cur_yaw_enu_deg + yaw_body_deg
+  # Wrap to (-180, 180]
+  yaw_enu_deg = float(yaw_enu_deg) % 360.0
+  if yaw_enu_deg > 180.0:
+    yaw_enu_deg = yaw_enu_deg - 360.0
+  return yaw_enu_deg
+
+### Function to Convert Point from Body to ENU Frame
+def convert_point_body2enu(point_body_m,yaw_enu_deg):
+  point_bearing_enu_deg = yaw_enu_deg + math.degrees(math.atan2(point_body_m[1],point_body_m[0]))
+  point_bearing_enu_rad = math.radians(point_bearing_enu_deg)
+  xy_body_m = math.sqrt(point_body_m[0]**2 + point_body_m[1]**2)
+  x_enu_m = xy_body_m * math.cos(point_bearing_enu_rad)
+  y_enu_m = xy_body_m * math.sin(point_bearing_enu_rad)
+  point_enu_m = [x_enu_m,y_enu_m,point_body_m[2]]
+  return point_enu_m
+  
+### Function to Convert from ENU Frame to Point from Body
+def convert_point_enu2body(point_enu_m,yaw_enu_deg):
+  # Inverse of convert_point_body2enu: rotate by -yaw.
+  point_bearing_body_deg = math.degrees(math.atan2(point_enu_m[1],point_enu_m[0])) - yaw_enu_deg
+  point_bearing_body_rad = math.radians(point_bearing_body_deg)
+  xy_enu_m = math.sqrt(point_enu_m[0]**2 + point_enu_m[1]**2)
+  x_body_m = xy_enu_m * math.cos(point_bearing_body_rad)
+  y_body_m = xy_enu_m * math.sin(point_bearing_body_rad)
+  point_body_m = [x_body_m,y_body_m,point_enu_m[2]]
+  return point_body_m
+
+
+### Function to Convert Yaw from Body to NED Frame
+def convert_yaw_body2ned(yaw_body_deg,cur_heading_deg):
+  cur_yaw_ned_deg = cur_heading_deg
+  if cur_yaw_ned_deg > 180: # Convert to +-180
+    cur_yaw_ned_deg = cur_yaw_ned_deg - 360
+  yaw_ned_deg =  cur_yaw_ned_deg + yaw_body_deg
+  return yaw_ned_deg
+
+### Function to Convert Point from Body to NED Frame
+def convert_point_body2ned(point_body_m,yaw_ned_deg):
+  point_bearing_ned_deg = yaw_ned_deg - math.degrees(math.atan2(point_body_m[1],point_body_m[0]))
+  point_bearing_ned_rad = math.radians(point_bearing_ned_deg)
+  xy_body_m = math.sqrt(point_body_m[0]**2 + point_body_m[1]**2)
+  x_ned_m = xy_body_m * math.cos(point_bearing_ned_rad)
+  y_ned_m = xy_body_m * math.sin(point_bearing_ned_rad)
+  point_ned_m = [x_ned_m,y_ned_m,-point_body_m[2]]
+  return point_ned_m
+
+
+def convert_transform_dict2msg(transform_dict):
+  transform_dict = check_transform_dict(transform_dict)
+  transform_msg = Transform()
+  if transform_dict is not None:
+    #logger.log_warn("Creating Transform Msg from Dict", data = [transform_dict], throttle_s = 5.0)
+    try:
+
+      transform_msg.x_m = transform_dict['x_m'] 
+      transform_msg.y_m = transform_dict['y_m']
+      transform_msg.z_m = transform_dict['z_m']
+
+      transform_msg.x_invert = transform_dict['x_invert'] 
+      transform_msg.y_invert = transform_dict['y_invert']
+      transform_msg.z_invert = transform_dict['z_invert']
+
+      transform_msg.roll_deg = transform_dict['roll_deg']
+      transform_msg.pitch_deg = transform_dict['pitch_deg'] 
+      transform_msg.yaw_deg = transform_dict['yaw_deg']
+
+      transform_msg.roll_invert = transform_dict['roll_invert']
+      transform_msg.pitch_invert = transform_dict['pitch_invert'] 
+      transform_msg.yaw_invert = transform_dict['yaw_invert']
+
+
+      transform_msg.heading_deg = transform_dict['heading_deg'] 
+      transform_msg.heading_invert = transform_dict['heading_invert']
+
+
+      transform_msg.x_m_offset = transform_dict.get('x_m_offset',0)
+      transform_msg.y_m_offset = transform_dict.get('y_m_offset',0)
+      transform_msg.z_m_offset = transform_dict.get('z_m_offset',0)
+      transform_msg.roll_deg_offset = transform_dict.get('roll_deg_offset',0)
+      transform_msg.pitch_deg_offset = transform_dict.get('pitch_deg_offset',0)
+      transform_msg.yaw_deg_offset = transform_dict.get('yaw_deg_offset',0)
+      transform_msg.heading_deg_offset = transform_dict.get('heading_deg_offset',0)
+
+    except Exception as e:
+      logger.log_warn("Failed to convert Transform Data dict: " + str(e), throttle_s = 5.0)
+  return transform_msg
+
+
+
+def convert_transform_dict2list(transform_dict):
+
+    transform_list = copy.deepcopy(BLANK_TRANSFORM_LIST)
+    try:
+      transform_list[0] = transform_dict['x_m'] + transform_dict['x_m_offset']
+      transform_list[1] = transform_dict['y_m'] + transform_dict['y_m_offset']
+      transform_list[2] = transform_dict['z_m'] + transform_dict['z_m_offset']
+
+      transform_list[3] = transform_dict['roll_deg'] + transform_dict['roll_deg_offset']
+      transform_list[4] = transform_dict['pitch_deg'] + transform_dict['pitch_deg_offset']
+      transform_list[5] = transform_dict['yaw_deg'] + transform_dict['yaw_deg_offset']
+      transform_list[6] = transform_dict['heading_deg'] + transform_dict['heading_deg_offset']
+    except Exception as e:
+      logger.log_warn("Failed to convert Transform Data dict to list: " + str(e), throttle_s = 5.0)
+    return transform_list
+
+def convert_transform_msg2list(transform_msg):
+  transform_list = copy.deepcopy(BLANK_TRANSFORM_LIST)
+  try:
+    msg_dict = nepi_sdk.convert_msg2dict(transform_msg)
+    transform_list[0] = msg_dict['x_m'] + msg_dict['x_m_offset']
+    transform_list[1] = msg_dict['y_m'] + msg_dict['y_m_offset']
+    transform_list[2] = msg_dict['z_m'] + msg_dict['z_m_offset']
+
+    transform_list[3] = msg_dict['roll_deg'] + msg_dict['roll_deg_offset']
+    transform_list[4] = msg_dict['pitch_deg'] + msg_dict['pitch_deg_offset']
+    transform_list[5] = msg_dict['yaw_deg'] + msg_dict['yaw_deg_offset']
+    transform_list[6] = msg_dict['heading_deg'] + msg_dict['heading_deg_offset']
+  
+  except Exception as e:
+    logger.log_warn("Failed to convert Transform Msg to list: " + str(e), throttle_s = 5.0)
+  return transform_list

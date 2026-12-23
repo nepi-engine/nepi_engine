@@ -55,7 +55,7 @@ from nepi_interfaces.msg import NavPoseTrack
 
 
 from nepi_interfaces.msg import UpdateOrder, UpdateFloat, UpdateFloats, UpdateInt, UpdateInts, UpdateBool, UpdateBools, UpdateString, UpdateStringArray, UpdateTrigger
-from nepi_interfaces.msg import StringArray, ImageWindow, RangeWindow, ImagePixel, ImageMouseEvent, ImageCrosshair, ImageTarget
+from nepi_interfaces.msg import StringArray, ImageWindow, RangeWindow, ImagePixel, ImageMouseEvent, ImageTarget
 
 from nepi_interfaces.msg import RangeWindow
 from nepi_interfaces.msg import ImageSize
@@ -1677,7 +1677,7 @@ class PointcloudImageIF(BaseImageIF):
                                 timestamp = timestamp,
                                 pub_twice = pub_twice,
                                 source_status_dict = source_status_dict,
-                                source_navpose_dict = source_navpose_dict,
+                                sourcepose_dict = source_navpose_dict,
                                 pre_process_callback = pre_process_callback,
                                 post_process_callback = post_process_callback
                                 )

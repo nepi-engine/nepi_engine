@@ -87,7 +87,7 @@ class IDXDeviceIF(DeviceIF):
     brightness_ratio = 0.5,
     contrast_ratio =  0.5,
     threshold_ratio =  0.0,
-    max_framerate = 10, 
+    max_framerate = 100, 
     start_range_ratio = 0.0,
     stop_range_ratio = 1.0,
     min_range_m = 0.0,
@@ -193,7 +193,7 @@ class IDXDeviceIF(DeviceIF):
     contrast_ratio = 0.5
     threshold_ratio = 0.0
 
-    max_framerate = 10
+    max_framerate = 100
     start_range_ratio = 0.0
     stop_range_ratio = 1.0
 
@@ -222,7 +222,7 @@ class IDXDeviceIF(DeviceIF):
     height_deg = DEFUALT_IMG_HEIGHT_DEG
     height_deg_px = -999
     set_aspect_ratio = 1
-    current_aspect_ratio = 1
+    cur_aspect_ratio = 1
     
     color_image_width_px = 1
     color_image_height_px = 1
