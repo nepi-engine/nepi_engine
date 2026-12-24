@@ -1101,6 +1101,13 @@ class SettingsIF:
             init_settings_dict = self.getSettingsFunction()
         else:
             init_settings_dict = self.getSettingsFunction(self.callback_arg)
+        # Merge the saved values into a copy. getSettingsFunction returns the
+        # device's own live dict, and writing them into it made the device's
+        # setSettingFunction see every saved value as already set, so none
+        # reached the hardware after a restart. current_dict keeps what the
+        # device reported before any saved value is applied.
+        init_settings_dict = copy.deepcopy(init_settings_dict)
+        current_dict = copy.deepcopy(init_settings_dict)
 
         #self.msg_if.pub_debug("Init start settings dict: " + str(init_settings_dict) )
         if type(init_settings_dict) == dict:
@@ -1124,21 +1131,30 @@ class SettingsIF:
             settings_dict = self.getSettingsDict()
             for setting_name in settings_dict.keys():
                 setting_value = nepi_controls.get_value(settings_dict, setting_name)
-                try:
-                    if self.callback_arg is None:
-                        [success, msg, settings_dict] = self.setSettingFunction(setting_name, setting_value)
-                    else:
-                        [success, msg, settings_dict] = self.setSettingFunction(setting_name, setting_value, self.callback_arg)
-                    if settings_dict is not None:
-                        self.settings_dict = settings_dict
-                        #self.msg_if.pub_debug("Init Got Settings update: " + str(settings_dict[setting_name]) )
-                    else:
-                        self.msg_if.pub_debug("Init Settings update function returned None Settings Dict" )
+                # Apply only a saved value that differs from what the device
+                # reported before init. Applying one setting can change another
+                # on the device (a camera resolution change resets its
+                # framerate), and sending the device's own earlier value back
+                # would undo that.
+                current_value = nepi_controls.get_value(current_dict, setting_name)
+                if setting_value != current_value:
+                    try:
+                        # The returned dict gets its own name: settings_dict still
+                        # holds the saved values of the settings not yet applied.
+                        if self.callback_arg is None:
+                            [success, msg, updated_dict] = self.setSettingFunction(setting_name, setting_value)
+                        else:
+                            [success, msg, updated_dict] = self.setSettingFunction(setting_name, setting_value, self.callback_arg)
+                        if updated_dict is not None:
+                            self.settings_dict = copy.deepcopy(updated_dict)
+                            #self.msg_if.pub_debug("Init Got Settings update: " + str(updated_dict[setting_name]) )
+                        else:
+                            self.msg_if.pub_debug("Init Settings update function returned None Settings Dict" )
 
-                except Exception as e:
-                    self.msg_if.pub_debug("Init setSettingFunction callback failed: " + str(e) )
-                    success = False
-                    msg = str(e)
+                    except Exception as e:
+                        self.msg_if.pub_debug("Init setSettingFunction callback failed: " + str(e) )
+                        success = False
+                        msg = str(e)
             self.save_params_dict()
             init_settings_values_dict = nepi_controls.get_values_dict(self.settings_dict)
             self.msg_if.pub_debug("Init Settings Complete: " + str(init_settings_values_dict) )
