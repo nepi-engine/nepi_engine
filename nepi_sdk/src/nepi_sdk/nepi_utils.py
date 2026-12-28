@@ -887,19 +887,21 @@ def free_path_space(path, required_percent=10):
 def check_password(nepi_uid, username, password):
     """
     Checks the password using the 'su' command in a subprocess.
-    Returns True for success, False otherwise.
+    Returns True only if su authenticates successfully.
     """
     cmd = ['sudo', '-u', nepi_uid, 'su', '--command', 'true', '-', username]
-    #logger.log_warn("password check cmd" + str(cmd) )
-    process = subprocess.Popen(cmd, stdin=subprocess.PIPE, stderr=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
-    stdout, stderr = process.communicate(input=password + '\n')
-    # Check the return code: 0 means success
-    #logger.log_warn("password check return" + str([process.returncode,stdout, stderr]) )
-    # if process.returncode == 0 or stderr == 'Password: ' or stderr == '':
-    #     return True
-    # else:
-    #     return False
-    return True
+    try:
+        process = subprocess.run(cmd, input=password + '\n',
+                                 capture_output=True, text=True, timeout=15)
+    except Exception as e:
+        logger.log_warn("Password check failed to run: " + str(e))
+        return False
+    if process.returncode == 0:
+        return True
+    # nepiadmin's shell is /sbin/nologin (docker_user_setup.sh). su starts the
+    # shell only after PAM accepts the password, so nologin's refusal means the
+    # password was right. Same rule as check_password in nepi_bash_utils.
+    return 'This account is currently not available' in (process.stdout + process.stderr)
 
 def delete_files_wildcard(path, pattern):
     """

@@ -1765,17 +1765,18 @@ class SystemMgr():
 
 
     def setAdminPasswordCb(self, msg):
-        password_encripted = msg.data
-        #self.msg_if.pub_debug("Got admin password msg: " + str(msg))
-        password = nepi_keys.decrypt_rui_msg(password_encripted)
-        #self.msg_if.pub_debug("Got decrypted admin password: " + str(password))
-        #self.msg_if.pub_debug("Checking from user: " + str(self.nepi_uid))
-        if password is not None:
-            if password != '':
-
-                password_valid = nepi_utils.check_password(self.nepi_uid,'nepiadmin',password)
-                self.admin_password_valid = password_valid
-                self.updateSystemAdminSettings()
+        # msg.data is the password encrypted by the RUI (Store.js stringEncript).
+        # Never log the decrypted value.
+        password = nepi_keys.decrypt_rui_msg(msg.data)
+        if password is None:
+            # Most often a RUI tab opened before the last ruibld, still holding the old key.
+            self.msg_if.pub_warn("Admin password could not be decrypted. Reload the RUI page: the RUI was rebuilt after it was opened")
+            self.admin_password_valid = False
+            self.updateSystemAdminSettings()
+            return
+        if password != '':
+            self.admin_password_valid = nepi_utils.check_password(self.nepi_uid, 'nepiadmin', password)
+            self.updateSystemAdminSettings()
 
 
     def setRuiModeCb(self, msg):
