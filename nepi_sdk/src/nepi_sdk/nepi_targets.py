@@ -51,7 +51,7 @@ BLANK_TARGET_DICT = {
     'confidence': 1,
 
     'lock_frame': 'global',
-
+    'size_m': -999,
 
     #####################
     # Target Info
@@ -215,7 +215,8 @@ def create_target_dict(target_dict = None,
 
     if source_navpose_dict is None:
         source_navpose_dict = copy.deepcopy(nepi_nav.BLANK_NAVPOSE_DICT)
-    navpose = nepi_nav.get_navpose_from_dict(source_navpose_dict, transform_dict) 
+    source_pose = nepi_nav.get_sourcepose_from_dict(source_navpose_dict)
+    source_navpose = nepi_nav.get_navpose_from_dict(source_navpose_dict, transform_dict) 
 
     if cv2_img_status is not None:
         if timestamp is None:
@@ -447,28 +448,28 @@ def create_target_dict(target_dict = None,
     try:
         target_navpose['navpose_frame'] = name + '_frame'
         target_navpose['navpose_description'] = name
-        target_navpose['frame_nav'] = navpose['frame_nav']
-        target_navpose['frame_altitude'] = navpose['frame_altitude']
-        target_navpose['frame_depth'] = navpose['frame_depth']
-        target_navpose['geoid_height_meters'] = navpose['geoid_height_meters']
+        target_navpose['frame_nav'] = source_navpose['frame_nav']
+        target_navpose['frame_altitude'] = source_navpose['frame_altitude']
+        target_navpose['frame_depth'] = source_navpose['frame_depth']
+        target_navpose['geoid_height_meters'] = source_navpose['geoid_height_meters']
 
-        # target_navpose['roll_deg'] = navpose['roll_deg']
+        # target_navpose['roll_deg'] = source_navpose['roll_deg']
 
-        # #logger.log_warn("Calc target pitch from", data =  [navpose['pitch_deg'], source_pitch_deg], throttle_s = 10)
-        # target_navpose['pitch_deg'] = navpose['pitch_deg'] + source_pitch_deg
-        # #logger.log_warn("Calc target yaw from", data =  [navpose['yaw_deg'], source_yaw_deg], throttle_s = 10)
-        # target_navpose['yaw_deg'] = navpose['yaw_deg'] + source_yaw_deg
+        # #logger.log_warn("Calc target pitch from", data =  [source_navpose['pitch_deg'], source_pitch_deg], throttle_s = 10)
+        # target_navpose['pitch_deg'] = source_navpose['pitch_deg'] + source_pitch_deg
+        # #logger.log_warn("Calc target yaw from", data =  [source_navpose['yaw_deg'], source_yaw_deg], throttle_s = 10)
+        # target_navpose['yaw_deg'] = source_navpose['yaw_deg'] + source_yaw_deg
         # # logger.log_warn("Calc target yaw pitch dict", data = [target_navpose['pitch_deg'], target_navpose['yaw_deg']] , throttle_s = 10)
         # target_navpose['heading_deg'] = 0 
 
 
-        if int(float(navpose['latitude'])) == -999 or int(float(navpose['longitude'])) == -999:
-            navpose['latitude'] = 0
-            navpose['longitude'] = 0
-        if int(float(navpose['altitude_m'])) == -999:
-            navpose['altitude_m'] = 0
-        if int(float(navpose['depth_m'])) == -999:
-            navpose['depth_m'] = 0
+        if int(float(source_navpose['latitude'])) == -999 or int(float(source_navpose['longitude'])) == -999:
+            source_navpose['latitude'] = 0
+            source_navpose['longitude'] = 0
+        if int(float(source_navpose['altitude_m'])) == -999:
+            source_navpose['altitude_m'] = 0
+        if int(float(source_navpose['depth_m'])) == -999:
+            source_navpose['depth_m'] = 0
 
         if source_range_m != -999:
             target_navpose['has_location'] = True
@@ -476,25 +477,25 @@ def create_target_dict(target_dict = None,
             target_navpose['has_depth'] = True
             [x,y,z] = nepi_nav.get_xyz_from_rangebearings(source_range_m,source_yaw_deg,source_pitch_deg)
             cur_geopoint_geo = GeoPoint()
-            cur_geopoint_geo.latitude = navpose['latitude']
-            cur_geopoint_geo.longitude = navpose['longitude']
-            cur_geopoint_geo.altitude = navpose['altitude_m']
+            cur_geopoint_geo.latitude = source_navpose['latitude']
+            cur_geopoint_geo.longitude = source_navpose['longitude']
+            cur_geopoint_geo.altitude = source_navpose['altitude_m']
             gp = nepi_nav.get_geopoint_at_enu_point(cur_geopoint_geo,[x,y,z])
             target_navpose['latitude'] = gp.latitude
             target_navpose['longitude'] = gp.longitude    
             target_navpose['altitude_m'] = gp.altitude         
-            target_navpose['depth_m'] = navpose['depth_m'] + cur_geopoint_geo.altitude - gp.altitude 
+            target_navpose['depth_m'] = source_navpose['depth_m'] + cur_geopoint_geo.altitude - gp.altitude 
         else:
             target_navpose['has_location'] = False
             target_navpose['has_altitude'] = False
             target_navpose['has_depth'] = False
-            target_navpose['latitude'] = navpose['latitude']
-            target_navpose['longitude'] = navpose['longitude']  
-            target_navpose['altitude_m'] = navpose['altitude_m']  
-            target_navpose['depth_m'] = navpose['depth_m']        
+            target_navpose['latitude'] = source_navpose['latitude']
+            target_navpose['longitude'] = source_navpose['longitude']  
+            target_navpose['altitude_m'] = source_navpose['altitude_m']  
+            target_navpose['depth_m'] = source_navpose['depth_m']        
 
     except Exception as e:
-        logger.log_warn("Failed process target navpose data: " + str(e), throttle_s = 5) 
+        logger.log_warn("Failed process target source_navpose data: " + str(e), throttle_s = 5) 
 
     target_dict['target_navpose_dict'] = nepi_nav.transform_navpose_dict(target_navpose, None)
     #logger.log_warn("Got target yaw and pitch", data =  [width_pixels,height_pixels,x_pixel,y_pixel,x_offset,y_offset,source_yaw_deg,source_pitch_deg,img_rotate_deg,source_yaw_deg,source_pitch_deg], throttle_s = 10)
@@ -503,29 +504,27 @@ def create_target_dict(target_dict = None,
     ##################
     # Source Range and Bearings Data ENU Reference Frame
     #################
-    target_dict['source_yaw_deg'] = source_yaw_deg
-    target_dict['source_pitch_deg'] = source_pitch_deg
-    target_dict['source_range_m'] = source_range_m
+    target_dict['source_yaw_deg'] = round(source_yaw_deg,0)
+    target_dict['source_pitch_deg'] = round(source_pitch_deg,0)
+    target_dict['source_range_m'] = round(source_range_m,0)
 
 
     ########################
     # System Range and Bearings Data ENU Reference Frame
     ########################
-
-    #[source_pan_deg,source_tilt_deg] = get_source_pan_tilt_degs(source_navpose_dict, transform_dict)
-
-    # target_dict['system_yaw_deg'] =  source_yaw_deg_adj + source_yaw_deg 
-    # target_dict['system_pitch_deg'] =  source_tilt_deg + source_pitch_deg
-    # target_dict['system_range_m'] = source_range_m
-
+    # system_yaw_deg = source_navpose_dict['yaw_deg']
+    # system_pitch_deg = source_navpose_dict['pitch_deg']
+    target_dict['system_yaw_deg'] =  round(source_pose['yaw_deg'] + source_yaw_deg - source_navpose_dict['yaw_deg'],0)
+    target_dict['system_pitch_deg'] =  round(source_navpose['tilt_deg'] + source_pitch_deg ,0)
+    target_dict['system_range_m'] = round(source_range_m,0)
 
     ########################
     # Global Range and Bearings Data ENU Reference Frame
     ########################
 
-    # target_dict['global_yaw_deg'] =  ['system_yaw_deg']
-    # target_dict['global_pitch_deg'] =  target_dict['system_pitch_deg']
-    # target_dict['global_range_m'] = source_range_m
+    target_dict['global_yaw_deg'] =  round( source_navpose['yaw_deg'] + source_yaw_deg,0)
+    target_dict['global_pitch_deg'] =  round(source_navpose['pitch_deg'] + source_pitch_deg,0)
+    target_dict['global_range_m'] = round(source_range_m,0)
 
 
 
@@ -586,6 +585,154 @@ def create_target_dict(target_dict = None,
 
 
    
+
+def update_target_dict(target_dict = None, 
+                    source_navpose_dict = None, 
+                    transform_dict = None, 
+                    timestamp = None, 
+                    cv2_img = None, 
+                    cv2_img_status = None, 
+                    np_depth_map = None,
+                    np_intensity_map = None):
+    """Recompute a target's data from its lock frame angles on a new image.
+
+    The lock frame angles stay as they are. The source angles are solved from
+    them with the source navpose, then every other frame and the image based
+    data are recomputed by create_target_dict.
+
+    Args:
+        target_dict (dict): Target to update (nepi_targets.BLANK_TARGET_DICT keys).
+        source_navpose_dict (dict, optional): NavPose dict of the image source. Defaults to None.
+        transform_dict (dict, optional): Extra transform applied to the source navpose. Defaults to None.
+        timestamp (float, optional): Image time. Defaults to None.
+        cv2_img (ndarray, optional): Image, for the target signature. Defaults to None.
+        cv2_img_status (dict, optional): Image geometry dict (width_px, height_px, width_deg, height_deg, ...). Defaults to None.
+        np_depth_map (ndarray, optional): Depth map in mm, for range. Defaults to None.
+        np_intensity_map (ndarray, optional): Intensity map. Defaults to None.
+
+    Returns:
+        dict: The updated target dict.
+    """
+    target_dict = copy.deepcopy(target_dict)
+    org_target_dict = copy.deepcopy(target_dict)
+    source_navpose_dict = copy.deepcopy(source_navpose_dict)
+    org_source_navpose_dict = copy.deepcopy(source_navpose_dict)
+    for key in BLANK_TARGET_DICT.keys():
+        if key not in target_dict.keys():
+            target_dict[key] = BLANK_TARGET_DICT[key]
+    lock_frame = target_dict['lock_frame']
+    if lock_frame not in TARGET_FRAME_OPTIONS:
+        lock_frame = 'global'
+        target_dict['lock_frame'] = lock_frame
+
+    if source_navpose_dict is None:
+        source_navpose_dict = copy.deepcopy(nepi_nav.BLANK_NAVPOSE_DICT)
+    source_navpose = nepi_nav.get_navpose_from_dict(source_navpose_dict)
+    source_pose = nepi_nav.get_sourcepose_from_dict(source_navpose_dict)
+    [lock_yaw_deg,lock_pitch_deg] = [target_dict[lock_frame + '_yaw_deg'],target_dict[lock_frame + '_pitch_deg']]
+    if lock_frame == 'source':
+        pass
+    elif lock_frame == 'system':
+        
+        system_yaw = target_dict['system_yaw_deg']
+        system_pitch = target_dict['system_pitch_deg']
+        target_dict['source_yaw_deg'] = round(system_yaw - source_pose['yaw_deg'] + source_navpose_dict['yaw_deg'],0)
+
+        target_dict['source_pitch_deg'] = round(system_pitch   - source_navpose['tilt_deg'] ,0)
+
+
+    elif lock_frame == 'global':
+        global_yaw = target_dict['global_yaw_deg']
+        global_pitch = target_dict['global_pitch_deg']
+        # logger.log_warn("Updating source yaw from globals: ", 
+        #                 data=[global_yaw, source_navpose['yaw_deg'] ], throttle_s = 10)
+        target_dict['source_yaw_deg'] = round((global_yaw - source_navpose['yaw_deg']),0)
+        # logger.log_warn("Updating source pitch from globals: ", 
+        #                 data=[global_pitch, source_navpose['pitch_deg'] ], throttle_s = 10)
+        target_dict['source_pitch_deg'] = round((global_pitch - source_navpose['pitch_deg']),0)
+
+    # logger.log_warn("Creating target dict with: ", data=[target_dict['source_yaw_deg'],
+    #                     target_dict['source_pitch_deg']], throttle_s = 10)
+
+    target_dict = create_target_dict(target_dict = target_dict, 
+                    source_navpose_dict = source_navpose_dict,
+                    transform_dict = transform_dict,
+                    timestamp = timestamp,
+                    cv2_img = cv2_img,
+                    cv2_img_status = cv2_img_status,
+                    np_depth_map = np_depth_map,
+                    np_intensity_map = np_intensity_map
+                    )
+
+    # logger.log_warn("Created target dict with: ", data=[target_dict['source_yaw_deg'],
+    #                     target_dict['source_pitch_deg']], throttle_s = 10)
+
+    [target_dict[lock_frame + '_yaw_deg'],target_dict[lock_frame + '_pitch_deg']] = [lock_yaw_deg,lock_pitch_deg]
+    if lock_frame == 'source':
+        pass
+    elif lock_frame == 'system':
+        pass
+    elif lock_frame == 'global':
+        pass
+    #logger.log_warn("returning target dict: ", data=target_dict, throttle_s = 10)
+   
+
+    return target_dict
+
+
+def get_pixels_from_target_dict(target_dict, cv2_img = None, cv2_img_status = None):
+    if cv2_img_status is not None:
+        height = cv2_img_status.get('height_px',1)
+        width = cv2_img_status.get('width_px',1)
+        height_deg = cv2_img_status.get('height_deg',70)
+        if height_deg <= 0:
+            height_deg = 70
+        width_deg = cv2_img_status.get('width_deg',100)
+        if width_deg <= 0:
+            width_deg = 100
+
+        perspective = cv2_img_status.get('perspective','pov')
+        if perspective == '':
+            perspective = 'pov'
+        stabilize_rotate_deg = cv2_img_status.get('stabilize_rotate_deg',0)
+        live_adjust_rotate_deg = cv2_img_status.get('live_adjust_rotate_deg',0)
+        live_adjust_x_degs = cv2_img_status.get('live_adjust_x_degs',0)
+        live_adjust_y_degs = cv2_img_status.get('live_adjust_y_degs',0)
+    else:
+        height = 1
+        width = 1
+        height_deg = 70
+        width_deg = 100
+
+        perspective = 'pov'
+        stabilize_rotate_deg = 0
+        live_adjust_rotate_deg = 0
+        live_adjust_x_degs = 0
+        live_adjust_y_degs = 0
+
+    if cv2_img is not None:
+         [height,width] = cv2_img.shape[0:2]
+
+    # Inverse of the pixel to source degrees mapping in create_target_dict
+    [source_yaw_deg,source_pitch_deg] = [target_dict['source_yaw_deg'],target_dict['source_pitch_deg']]
+    if perspective == 'pov':
+        img_rotate_deg = (stabilize_rotate_deg + live_adjust_rotate_deg)
+        if img_rotate_deg != 0:
+            [source_yaw_deg,source_pitch_deg] = nepi_utils.rotate_point(source_yaw_deg,source_pitch_deg, -1 * img_rotate_deg)
+    x_pixel = int( (width/2) - ((source_yaw_deg + live_adjust_x_degs) / width_deg) * width)
+    y_pixel = int( (height/2) + ((source_pitch_deg - live_adjust_y_degs) / height_deg) * height)
+
+    [width_degs,height_degs] = [target_dict['width_degs'],target_dict['height_degs']]
+    width_pixels = int((width_degs / width_deg) * width)
+    height_pixels = int((height_degs / height_deg) * height)
+
+    xmin_pixel = int(x_pixel - width_pixels/2)
+    xmax_pixel = int(x_pixel + width_pixels/2)
+    ymin_pixel = int(y_pixel - height_pixels/2)
+    ymax_pixel = int(y_pixel + height_pixels/2)
+
+    return xmin_pixel,xmax_pixel,ymin_pixel,ymax_pixel
+
 
 def convert_target_dict2msg(target_dict = None):
     target_msg = Target()
@@ -732,209 +879,15 @@ def convert_target_dict2msg(target_dict = None):
     target_msg.show_text = target_dict['show_text']
     return target_msg
 
-
-
-def create_targets_msg(targets_msg_list, 
-                       source_navpose_msg = None, 
-                       process_name = 'process',
-                       process_namespace = 'unknown',
-                       process_timestamp = None,
-                       source_topic = '',
-                       source_timestamp = None,
-                       timestamp = None,
-                        ):
-
-    targets_msg = Targets()
-    targets_msg.data_header.process_name = process_name
-    targets_msg.data_header.process_namespace = process_namespace
-    if process_timestamp is None:
-        process_timestamp = nepi_utils.get_time()
-    targets_msg.data_header.process_timestamp = float(process_timestamp)
-
-    targets_msg.data_header.source_topic = source_topic
-    if source_timestamp is None:
-        source_timestamp = nepi_utils.get_time()
-    targets_msg.data_header.source_timestamp = float(source_timestamp)
-
-    if timestamp is None:
-        timestamp = nepi_utils.get_time()            
-    targets_msg.timestamp = float(timestamp)
-    if source_navpose_msg is None:
-        source_navpose_msg = NavPose()
-    targets_msg.source_navpose_msg = source_navpose_msg
-    targets_msg.num_targets = len(targets_msg_list)
-    targets_msg.targets = targets_msg_list
-    return targets_msg
-
-def create_targets_status_msg( process_status_msg = None,
-                              available_lock_frames = TARGET_FRAME_OPTIONS,
-                              available_display_types = TARGET_DISPLAY_TYPE_OPTIONS,
-                              available_classes = [],
-                              selected_classes = [],
-                              threshold_filter = 0.3
-                             ):
-    targeting_status_msg = TargetsStatus()
-    if process_status_msg is not None:
-        targeting_status_msg.process_status = process_status_msg
-    targeting_status_msg.lock_frame_options = available_lock_frames
-    targeting_status_msg.display_type_options = available_display_types
-    targeting_status_msg.available_classes = sorted(available_classes)
-    targeting_status_msg.selected_classes = sorted(selected_classes)
-    targeting_status_msg.threshold_filter = threshold_filter
-    return targeting_status_msg
-
-def get_source_pan_tilt_degs(source_navpose_dict, transform_dict = None):
-    """Source pan and tilt in the system frame: system angle = source angle + these.
-
-    Args:
-        source_navpose_dict (dict): NavPose dict of the image source.
-        transform_dict (dict, optional): Extra transform applied to the source navpose. Defaults to None.
-
-    Returns:
-        list: [source_pan_deg, source_tilt_deg].
-    """
-    navpose = nepi_nav.get_navpose_from_dict(source_navpose_dict, transform_dict) 
-    source_pan_deg = navpose['yaw_deg'] - source_navpose_dict['yaw_deg']
-    if source_navpose_dict['has_pan_tilt'] == False:
-        source_tilt_deg = source_navpose_dict['transform']['pitch_deg']
-    else:
-        source_tilt_deg = source_navpose_dict['tilt_deg'] + source_navpose_dict['pt_transform']['pitch_deg']
-    return [source_pan_deg,source_tilt_deg]
-
-
-def update_target_dict(target_dict = None, 
-                    source_navpose_dict = None, 
-                    transform_dict = None, 
-                    timestamp = None, 
-                    cv2_img = None, 
-                    cv2_img_status = None, 
-                    np_depth_map = None,
-                    np_intensity_map = None):
-    """Recompute a target's data from its lock frame angles on a new image.
-
-    The lock frame angles stay as they are. The source angles are solved from
-    them with the source navpose, then every other frame and the image based
-    data are recomputed by create_target_dict.
-
-    Args:
-        target_dict (dict): Target to update (nepi_targets.BLANK_TARGET_DICT keys).
-        source_navpose_dict (dict, optional): NavPose dict of the image source. Defaults to None.
-        transform_dict (dict, optional): Extra transform applied to the source navpose. Defaults to None.
-        timestamp (float, optional): Image time. Defaults to None.
-        cv2_img (ndarray, optional): Image, for the target signature. Defaults to None.
-        cv2_img_status (dict, optional): Image geometry dict (width_px, height_px, width_deg, height_deg, ...). Defaults to None.
-        np_depth_map (ndarray, optional): Depth map in mm, for range. Defaults to None.
-        np_intensity_map (ndarray, optional): Intensity map. Defaults to None.
-
-    Returns:
-        dict: The updated target dict.
-    """
-    target_dict = copy.deepcopy(target_dict)
+def convert_target_msg2dict(target_msg):
+    target_dict = copy.deepcopy(BLANK_TARGET_DICT)
+    target_msg_dict = nepi_sdk.convert_msg2dict(target_msg)
     for key in BLANK_TARGET_DICT.keys():
         if key not in target_dict.keys():
-            target_dict[key] = BLANK_TARGET_DICT[key]
-    lock_frame = target_dict['lock_frame']
-    if lock_frame not in TARGET_FRAME_OPTIONS:
-        lock_frame = 'global'
-        target_dict['lock_frame'] = lock_frame
+            target_dict[key] = target_msg_dict[key]
+    target_dict['navpose_dict'] = nepi_nav.convert_navpose_msg2dict(target_msg_dict['target_navpose_msg'])
+    return target_msg_dict
 
-    if source_navpose_dict is None:
-        source_navpose_dict = copy.deepcopy(nepi_nav.BLANK_NAVPOSE_DICT)
-
-    [lock_yaw_deg,lock_pitch_deg] = [target_dict[lock_frame + '_yaw_deg'],target_dict[lock_frame + '_pitch_deg']]
-    # if lock_frame != 'source':
-    #     # Inverse of the system frame in create_target_dict. The global frame equals the system frame.
-    #     # [source_pan_deg,source_tilt_deg] = get_source_pan_tilt_degs(source_navpose_dict, transform_dict)
-    #     if source_navpose_dict.get('has_pan_tilt', False) == True:
-    #         roll_deg = source_navpose_dict.get('roll_deg',0)
-    #         pitch_deg = source_navpose_dict.get('pitch_deg',0)
-    #         yaw_deg = source_navpose_dict.get('pan_tilt_yaw_deg',0) - source_navpose_dict.get('yaw_deg',0)
-    #         # transform = source_navpose_dict.get('transform',nepi_nav.BLANK_TRANFORM_DICT)
-    #         # pt_transform = source_navpose_dict.get('pt_transform',nepi_nav.BLANK_TRANFORM_DICT)
-    #         # pan_deg = source_navpose_dict.get('pan_deg',0) + transform('yaw_deg') + pt_transform('yaw_deg')
-            
-    #         [ar,ap,ayw]  = nepi_utils.rotate_angles([roll_deg, -1 * pitch_deg, 0 ],-1 * yaw_deg,'z')
-    #         source_yaw_deg = lock_yaw_deg - yaw_deg
-    #         source_pitch_deg = lock_pitch_deg - ap
-    #     else:
-    #         source_yaw_deg = lock_yaw_deg - navpose_dict.get('yaw_deg',0) 
-    #         source_pitch_deg = lock_pitch_deg - navpose_dict.get('pitch_deg',0)
-        
-    #     target_dict['source_yaw_deg'] = source_yaw_deg
-    #     target_dict['source_pitch_deg'] = source_tilt_deg
-
-        
-    #logger.log_warn("updated target dict: ", data=target_dict, throttle_s = 10)
-
-    target_dict = create_target_dict(target_dict = target_dict, 
-                    source_navpose_dict = source_navpose_dict,
-                    transform_dict = transform_dict,
-                    timestamp = timestamp,
-                    cv2_img = cv2_img,
-                    cv2_img_status = cv2_img_status,
-                    np_depth_map = np_depth_map,
-                    np_intensity_map = np_intensity_map
-                    )
-
-    [target_dict[lock_frame + '_yaw_deg'],target_dict[lock_frame + '_pitch_deg']] = [lock_yaw_deg,lock_pitch_deg]
-    #logger.log_warn("returning target dict: ", data=target_dict, throttle_s = 10)
-
-
-    return target_dict
-
-
-def get_pixels_from_target_dict(target_dict, cv2_img = None, cv2_img_status = None):
-    if cv2_img_status is not None:
-        height = cv2_img_status.get('height_px',1)
-        width = cv2_img_status.get('width_px',1)
-        height_deg = cv2_img_status.get('height_deg',70)
-        if height_deg <= 0:
-            height_deg = 70
-        width_deg = cv2_img_status.get('width_deg',100)
-        if width_deg <= 0:
-            width_deg = 100
-
-        perspective = cv2_img_status.get('perspective','pov')
-        if perspective == '':
-            perspective = 'pov'
-        stabilize_rotate_deg = cv2_img_status.get('stabilize_rotate_deg',0)
-        live_adjust_rotate_deg = cv2_img_status.get('live_adjust_rotate_deg',0)
-        live_adjust_x_degs = cv2_img_status.get('live_adjust_x_degs',0)
-        live_adjust_y_degs = cv2_img_status.get('live_adjust_y_degs',0)
-    else:
-        height = 1
-        width = 1
-        height_deg = 70
-        width_deg = 100
-
-        perspective = 'pov'
-        stabilize_rotate_deg = 0
-        live_adjust_rotate_deg = 0
-        live_adjust_x_degs = 0
-        live_adjust_y_degs = 0
-
-    if cv2_img is not None:
-         [height,width] = cv2_img.shape[0:2]
-
-    # Inverse of the pixel to source degrees mapping in create_target_dict
-    [source_yaw_deg,source_pitch_deg] = [target_dict['source_yaw_deg'],target_dict['source_pitch_deg']]
-    if perspective == 'pov':
-        img_rotate_deg = (stabilize_rotate_deg + live_adjust_rotate_deg)
-        if img_rotate_deg != 0:
-            [source_yaw_deg,source_pitch_deg] = nepi_utils.rotate_point(source_yaw_deg,source_pitch_deg, -1 * img_rotate_deg)
-    x_pixel = int( (width/2) - ((source_yaw_deg + live_adjust_x_degs) / width_deg) * width)
-    y_pixel = int( (height/2) + ((source_pitch_deg - live_adjust_y_degs) / height_deg) * height)
-
-    [width_degs,height_degs] = [target_dict['width_degs'],target_dict['height_degs']]
-    width_pixels = int((width_degs / width_deg) * width)
-    height_pixels = int((height_degs / height_deg) * height)
-
-    xmin_pixel = int(x_pixel - width_pixels/2)
-    xmax_pixel = int(x_pixel + width_pixels/2)
-    ymin_pixel = int(y_pixel - height_pixels/2)
-    ymax_pixel = int(y_pixel + height_pixels/2)
-
-    return xmin_pixel,xmax_pixel,ymin_pixel,ymax_pixel
 
 
 

@@ -131,7 +131,7 @@ EXAMPLE_CALLBACK_DICT = dict(
         drag_callback = None,
         window_callback = None,
         scroll_callback = None,
-        click_target_callback = None,
+        mouse_target_callback = None,
         target_callback = None,
         frame_updated_callback = None,
         options_updated_callback = None,
@@ -279,7 +279,7 @@ class BaseImageIF(DataProductIF):
         drag_callback = None,
         window_callback = None,
         scroll_callback = None,
-        click_target_callback = None,
+        mouse_target_callback = None,
         target_callback = None,
         frame_updated_callback = None,
         options_updated_callback = None,
@@ -384,8 +384,7 @@ class BaseImageIF(DataProductIF):
     click_text_enabled = False
     overlays_dict = copy.deepcopy(DEFAULT_TEXT_DICT) 
 
-    click_targets_enabled = False
-    drag_targets_enabled = False
+    mouse_targets_enabled = False
     targets_frames = nepi_targets.TARGET_FRAME_OPTIONS
     targets_display_types = nepi_targets.TARGET_DISPLAY_TYPE_OPTIONS
     targets_display_dict = copy.deepcopy(DEFAULT_TARGETS_DISPLAY_DICT)
@@ -393,8 +392,8 @@ class BaseImageIF(DataProductIF):
     targets_lock = None
     targets_save_pending = False
     # Name of the target the current drag is shaping, keyed by its start pixel
-    drag_target_start = None
-    drag_target_name = None
+    mouse_target_start = None
+    mouse_target_name = None
 
     auto_adjust_controls = []
     filter_dict = dict()
@@ -1177,19 +1176,12 @@ class BaseImageIF(DataProductIF):
                 'qsize': 5,
                 'callback': self._setShowTargetTextCb
             },
-            'click_targets_enable': {
+            'mouse_targets_enable': {
                 'msg': Bool,
                 'namespace': self.namespace,
-                'topic': 'click_targets_enable',
+                'topic': 'mouse_targets_enable',
                 'qsize': 5,
-                'callback': self._clickTargetsEnableCb
-            },
-            'drag_targets_enable': {
-                'msg': Bool,
-                'namespace': self.namespace,
-                'topic': 'drag_targets_enable',
-                'qsize': 5,
-                'callback': self._dragTargetsEnableCb
+                'callback': self._mouseTargetsEnableCb
             },
             'multi_targets_enable': {
                 'msg': Bool,
@@ -2152,8 +2144,7 @@ class BaseImageIF(DataProductIF):
 
         status_msg.zoom_ratio = self.zoom_ratio
         if self.zoom_ratio > 0.01:
-            self.click_targets_enabled = False
-            self.drag_targets_enabled = False
+            self.mouse_targets_enabled = False
         status_msg.pan_x_ratio = self.x_ratio
         status_msg.pan_y_ratio = self.y_ratio
         status_msg.window_x_ratios.start_range = self.controls_dict['window_ratios'][0]
@@ -2254,8 +2245,7 @@ class BaseImageIF(DataProductIF):
             targets_display_type = targets_display_dict['targets_display_type']
             style_dict = targets_display_dict['styles_dict'][targets_display_type]
             status_msg.targets_enabled = targets_display_dict['targets_enabled']
-            status_msg.click_targets_enabled = self.click_targets_enabled
-            status_msg.drag_targets_enabled = self.drag_targets_enabled
+            status_msg.mouse_targets_enabled = self.mouse_targets_enabled
             status_msg.multi_targets_enabled = targets_display_dict['multi_targets_enabled']
             status_msg.targets_frames = self.targets_frames
             status_msg.targets_frame = targets_display_dict['targets_frame']
@@ -2903,12 +2893,16 @@ class BaseImageIF(DataProductIF):
                             targets_img_status_dict = self._getTargetsImgStatusDict(width, height)
                             for target_name, stored_target_dict in targets_dict.items():
                                 try:
-                                    target_dict = nepi_targets.update_target_dict(target_dict = copy.deepcopy(stored_target_dict),
-                                                                                source_navpose_dict = navpose_dict,
+                                    target_dict = copy.deepcopy(stored_target_dict)
+                                    #self.msg_if.pub_warn("Processing target dict: ", data = [target_dict['source_pitch_deg'],target_dict['system_pitch_deg']] , throttle_s = 10)
+                                    target_dict = nepi_targets.update_target_dict(target_dict = target_dict,
+                                                                                source_navpose_dict = self.img_navpose_dict,
                                                                                 cv2_img = cv2_img,
                                                                                 cv2_img_status = targets_img_status_dict,
                                                                                 np_depth_map = np_depth_map,
                                                                                 timestamp = timestamp)
+                                    #self.msg_if.pub_warn("Updated target dict: ", data = [target_dict['source_pitch_deg'],target_dict['system_pitch_deg']], throttle_s = 10 )
+                                    self.msg_if.pub_debug("Got Updated Target Dict:", data =  target_dict, throttle_s = 30)
                                 except Exception as e:
                                     self.msg_if.pub_warn("Failed to update target " + str(target_name) + ": " + str(e), throttle_s = 5)
                                     continue
@@ -2964,9 +2958,15 @@ class BaseImageIF(DataProductIF):
                         self.msg_if.pub_debug("Failed to post_process_callback: " + str(e) , throttle_s = 5)
                 ########################################
                 if cv2_img is not None:
-                    [height,width] = cv2_img.shape[0:2]
 
+                    cv2_img = self._aspectAdjust(cv2_img)
+                    [self.height_adj,self.width_adj] = cv2_img.shape[0:2]
+
+                    [height,width] = cv2_img.shape[0:2]
                     if height > 5 and width > 5:
+
+
+
                         ######################
                         # Render Targets
                         if self.targets_display_dict['targets_enabled'] == True:
@@ -2979,10 +2979,7 @@ class BaseImageIF(DataProductIF):
                                     self.msg_if.pub_warn("Failed to render target " + str(target_name) + ": " + str(e), throttle_s = 5)
 
                         ################################################
-                        if cv2_img is not None:
-                            cv2_img = self._aspectAdjust(cv2_img)
-                        if cv2_img is not None:
-                            [self.height_adj,self.width_adj] = cv2_img.shape[0:2]
+
                         if cv2_img is not None:
                             cv2_img = self._zoomAdjust(cv2_img)
 
@@ -3740,8 +3737,7 @@ class BaseImageIF(DataProductIF):
             enabled (bool): True to show text data, False to hide it.
         """
         self.click_text_enabled = enabled
-        self.click_targets_enabled = False
-        self.drag_targets_enabled = False
+        self.mouse_targets_enabled = False
         self._publish_status()
 
     def set_overlay_text_size_ratio(self, ratio):
@@ -3900,12 +3896,11 @@ class BaseImageIF(DataProductIF):
         was_enabled = self.targets_display_dict['targets_enabled']
         self.targets_display_dict['targets_enabled'] = enabled
         if enabled == False:
-            self.click_targets_enabled = False
-            self.drag_targets_enabled = False
+            self.mouse_targets_enabled = False
         if was_enabled != enabled:
             self._updateTargetsDisplay()
 
-    def set_click_targets(self,enabled):
+    def set_mouse_targets(self,enabled):
         """Enable or disable adding a target with a click on the image.
 
         Args:
@@ -3913,21 +3908,10 @@ class BaseImageIF(DataProductIF):
         """
         self.msg_if.pub_debug("Setting Click Targets Enable" + str(enabled) )
         self.click_text_enabled = False
-        self.click_targets_enabled = enabled
-        self.drag_targets_enabled = False
+        self.mouse_targets_enabled = enabled
         self._publish_status()
 
-    def set_drag_targets(self,enabled):
-        """Enable or disable adding a target by dragging a box on the image.
 
-        Args:
-            enabled (bool): True to add a target for each drag, False to stop.
-        """
-        self.msg_if.pub_debug("Setting Drag Targets Enable" + str(enabled) )
-        self.click_text_enabled = False
-        self.click_targets_enabled = False
-        self.drag_targets_enabled = enabled
-        self._publish_status()
 
     def set_multi_targets(self,enabled):
         """Allow more than one click or drag target of the same style.
@@ -4276,25 +4260,28 @@ class BaseImageIF(DataProductIF):
             display_follow_style = True
         )
         target_dict = self._initTargetDict(target_dict)
+
         # Fill the lock frame data from the source angles and the image navpose
+        #self.msg_if.pub_warn("Got init target dict: ", data = [target_dict['source_pitch_deg'],target_dict['system_pitch_deg']] )
         target_dict = nepi_targets.create_target_dict(target_dict = target_dict,
                                                     source_navpose_dict = copy.deepcopy(self.img_navpose_dict),
                                                     cv2_img_status = self._getTargetsImgStatusDict(self.width_org, self.height_org))
+        #self.msg_if.pub_warn("Created target dict: ", data = [target_dict['source_pitch_deg'],target_dict['system_pitch_deg']] )
         return target_dict
 
     def _createDragTargetDict(self, start_pixel, stop_pixel):
         # Drag pixels are on the displayed image: add the zoom window offset like a click
-        center_pixel = [int((start_pixel[0] + stop_pixel[0]) / 2 + self.x_offset), int((start_pixel[1] + stop_pixel[1]) / 2 + self.y_offset)]
+        center_pixel = [int((start_pixel[0] + stop_pixel[0]) / 2 ), int((start_pixel[1] + stop_pixel[1]) / 2 )]
         [pixel, x_ratio, y_ratio, angles] = self._getPixelAnglesDeg(center_pixel)
         width_degs = abs(stop_pixel[0] - start_pixel[0]) / max(1,self.width_org) * self.width_deg
         height_degs = abs(stop_pixel[1] - start_pixel[1]) / max(1,self.height_org) * self.height_deg
         # Every move of one drag reshapes the same target
         name = None
-        if self.drag_target_start == start_pixel:
-            name = self.drag_target_name
+        if self.mouse_target_start == start_pixel:
+            name = self.mouse_target_name
         target_dict = self._createImageTargetDict(angles[0], angles[1], width_degs, height_degs, name = name)
-        self.drag_target_start = start_pixel
-        self.drag_target_name = target_dict['name']
+        self.mouse_target_start = start_pixel
+        self.mouse_target_name = target_dict['name']
         return target_dict
 
     def _storeTarget(self, target_dict, save_target = True):
@@ -4344,11 +4331,11 @@ class BaseImageIF(DataProductIF):
         height_deg = self.get_height_deg_adj()
 
         x_offset_deg = round(yaw_deg + 0.02, 1)
-        x_ratio = ((self.width_deg/2) - x_offset_deg)/self.width_deg
+        x_ratio = ((width_deg/2) - x_offset_deg)/width_deg
         x_pixel = int((width/2) + ((x_ratio - 0.5) * width))
 
         y_offset_deg = round(pitch_deg + 0.02, 1)
-        y_ratio = ((self.height_deg/2) + y_offset_deg)/self.height_deg
+        y_ratio = ((height_deg/2) + y_offset_deg)/height_deg
         y_pixel = int((height/2) + ((y_ratio - 0.5) * height))
 
         pixel_adj = [x_pixel,y_pixel]
@@ -4377,7 +4364,11 @@ class BaseImageIF(DataProductIF):
 
         # A target outside the image is drawn at its edge
         x_pixel = min(max(x_pixel, 0), width)
+        if x_pixel > width:
+            x_pixel = width
         y_pixel = min(max(y_pixel, 0), height)
+        if y_pixel > height:
+            y_pixel = height
         return [x_pixel,y_pixel]
 
     def _renderTarget(self, cv2_img, target_dict):
@@ -4386,6 +4377,9 @@ class BaseImageIF(DataProductIF):
         if pixel is None:
             return cv2_img
         [x_pixel,y_pixel] = pixel
+        show_text = True
+        if x_pixel == 0 or x_pixel == width or y_pixel == 0 or y_pixel == height:
+            show_text = False
 
         display_type = target_dict['display_type']
         size_ratio = target_dict['display_size_ratio']
@@ -4402,25 +4396,27 @@ class BaseImageIF(DataProductIF):
         overlay_text = []
         lock_frame = target_dict['lock_frame']
         name = target_dict['display_name'] if target_dict['display_name'] != '' else target_dict['name']
-        if target_dict['show_name'] == True:
-            if target_dict['show_frame'] == True:
-                overlay_text.append(name + ',' + lock_frame)
-            else:
-                overlay_text.append(name)
-        elif target_dict['show_frame'] == True:
-            overlay_text.append(lock_frame)
-        if target_dict['show_pixel'] == True:
-            overlay_text.append(str(x_pixel) + ',' + str(y_pixel))
-        for frame in self.targets_frames:
-            if target_dict['show_' + frame] == True:
-                range_text = ''
-                range_m = target_dict[frame + '_range_m']
-                if range_m != -999:
-                    range_text = str(round(range_m,1)) + 'm,'
-                overlay_text.append(frame + ':' + range_text + str(int(round(target_dict[frame + '_yaw_deg']))) + 'deg,' + \
-                                    str(int(round(target_dict[frame + '_pitch_deg']))) + 'deg')
-        if target_dict['show_text'] == True and target_dict['display_text'] != '':
-            overlay_text.append(str(target_dict['display_text']))
+        
+        if show_text == True:
+            if target_dict['show_name'] == True:
+                if target_dict['show_frame'] == True:
+                    overlay_text.append(name + ',' + lock_frame)
+                else:
+                    overlay_text.append(name)
+            elif target_dict['show_frame'] == True:
+                overlay_text.append(lock_frame)
+            if target_dict['show_pixel'] == True:
+                overlay_text.append(str(x_pixel) + ',' + str(y_pixel))
+            for frame in self.targets_frames:
+                if target_dict['show_' + frame] == True:
+                    range_text = ''
+                    range_m = target_dict[frame + '_range_m']
+                    if range_m != -999:
+                        range_text = str(round(range_m,1)) + 'm,'
+                    overlay_text.append(frame + ':' + range_text + str(int(round(target_dict[frame + '_yaw_deg']))) + 'deg,' + \
+                                        str(int(round(target_dict[frame + '_pitch_deg']))) + 'deg')
+            if target_dict['show_text'] == True and target_dict['display_text'] != '':
+                overlay_text.append(str(target_dict['display_text']))
 
         ######################
         # Mark, drawn on a copy and blended when transparent
@@ -4907,9 +4903,9 @@ class BaseImageIF(DataProductIF):
 
         horz_angle_deg = 0
         vert_angle_deg = 0
-        if self.width_deg > 10 and self.height_deg > 10 and self.width_org > 10 and self.height_org > 10:
-            horz_angle_deg = -1 * (x_pixel_offset_adj / self.width_org) * self.width_deg
-            vert_angle_deg = (y_pixel_offset_adj / self.height_org) * self.height_deg
+        if width_deg > 10 and height_deg > 10 and width > 10 and height > 10:
+            horz_angle_deg = -1 * (x_pixel_offset_adj / width) * width_deg
+            vert_angle_deg = (y_pixel_offset_adj / height) * height_deg
         angles = [horz_angle_deg,vert_angle_deg]
         return [pixel, x_ratio, y_ratio, angles]
 
@@ -4917,7 +4913,7 @@ class BaseImageIF(DataProductIF):
     def _mouseEventCb(self,msg):
         #self.msg_if.pub_debug("Received mouse event message: " + str(msg) )
 
-        pixel = [int(msg.click.x   + self.x_offset), int(msg.click.y   + self.y_offset)]
+        pixel = [int(msg.click.x ), int(msg.click.y)]
         color_bgr = (msg.click.b,msg.click.g,msg.click.r,msg.click.a)
         click_count = msg.click_count
 
@@ -4956,19 +4952,19 @@ class BaseImageIF(DataProductIF):
                     except Exception as e:
                         self.msg_if.pub_debug("Failed to call mouse click_pixel_callback: " + str(e) )
 
-            elif self.callback_dict['click_target_callback'] is not None:
+            elif self.callback_dict['mouse_target_callback'] is not None:
 
                 target_dict = self._createImageTargetDict(horz_angle_deg, vert_angle_deg)
                 try:
-                    self.callback_dict['click_target_callback'](target_dict)
+                    self.callback_dict['mouse_target_callback'](target_dict)
                 except Exception as e:
-                    self.msg_if.pub_debug("Failed to call mouse click_target_callback: " + str(e) )
+                    self.msg_if.pub_debug("Failed to call mouse mouse_target_callback: " + str(e) )
 
             elif self.click_text_enabled == True and click_count == 1:
                             self.set_overlay_text_horz_ratio(x_ratio)
                             self.set_overlay_text_vert_ratio(y_ratio)
 
-            elif self.click_targets_enabled == True and click_count == 1:
+            elif self.mouse_targets_enabled == True and click_count == 1:
                             if self.zoom_ratio < 0.01:
                                 target_dict = self._createImageTargetDict(horz_angle_deg, vert_angle_deg)
                                 self._storeTarget(target_dict)
@@ -5004,7 +5000,7 @@ class BaseImageIF(DataProductIF):
                 except Exception as e:
                     self.msg_if.pub_debug("Failed to call mouse target_callback: " + str(e) )
 
-            elif self.drag_targets_enabled == True:
+            elif self.mouse_targets_enabled == True:
                             if self.zoom_ratio < 0.01:
                                 target_dict = self._createDragTargetDict(start_pixel, stop_pixel)
                                 # A crosshair or reticle marks only the drag's center, so the drag also
@@ -5024,7 +5020,7 @@ class BaseImageIF(DataProductIF):
 
 
         # A drag that shaped a target is not also a zoom window
-        if msg.window_event == True and self.drag_targets_enabled == False:
+        if msg.window_event == True and self.mouse_targets_enabled == False:
             x_offset =  self.x_offset #+ (self.width_org - self.width_adj) / 2
             y_offset =  self.y_offset #+ (self.height_org - self.height_adj) / 2
             #self.msg_if.pub_warn("Calc Image Window: ", data = [msg.window.x_min,msg.window.x_max, x_offset, msg.window.y_min,msg.window.y_max, y_offset] , throttle_s = 1)
@@ -5051,7 +5047,7 @@ class BaseImageIF(DataProductIF):
         elif msg.window_event == True:
             # The release of a target drag: its drag box goes, and the next drag makes a new target
             self.drag_window = None
-            self.drag_target_start = None
+            self.mouse_target_start = None
             self.needs_update()
 
         if msg.scroll_event == True:
@@ -5375,15 +5371,10 @@ class BaseImageIF(DataProductIF):
         self.set_targets_enable(enabled)
 
 
-    def _clickTargetsEnableCb(self,msg):
+    def _mouseTargetsEnableCb(self,msg):
         self.msg_if.pub_debug("Got Click Target Enable msg" )
         enabled = msg.data
-        self.set_click_targets(enabled)
-
-    def _dragTargetsEnableCb(self,msg):
-        self.msg_if.pub_debug("Got Drag Target Enable msg" )
-        enabled = msg.data
-        self.set_drag_targets(enabled)
+        self.set_mouse_targets(enabled)
 
     def _setTargetsMultiCb(self,msg):
         self.msg_if.pub_debug("Got Multi Target  msg" )
@@ -5468,12 +5459,12 @@ class BaseImageIF(DataProductIF):
 
     def _removeTargetCb(self,msg):
         name = msg.data
-        #self.click_targets_enabled = False
+        #self.mouse_targets_enabled = False
         self.remove_target(name)
 
 
     def _clearTargetsCb(self,msg):
-        self.click_targets_enabled = False
+        self.mouse_targets_enabled = False
         self.clear_targets()
 
     def _clearTargetsTypeCb(self,msg):

@@ -1615,16 +1615,16 @@ def get_sourcepose_from_dict(npdata_dict, transform_dict = None):
           [ax,ay,az]  = rotate_enu_point([x_m_per_second, y_m_per_second, 0 ],yaw_deg,'z')
           source_dict['x_m_per_second'] = ax
           source_dict['y_m_per_second'] = ay
-          #source_dict['z_m_per_second'] = npdata_dict.get('pan_tilt_z_m_per_second',0)
+          source_dict['z_m_per_second'] = npdata_dict.get('pan_tilt_z_m_per_second',0)
   
 
       else:
-          source_dict['roll_deg'] = npdata_dict.get('roll_deg',0)
-          source_dict['pitch_deg'] = npdata_dict.get('pitch_deg',0)
-          source_dict['yaw_deg'] = npdata_dict.get('yaw_deg',0)
+          source_dict['x_m'] = npdata_dict.get('roll_deg',0)
+          source_dict['y_m'] = npdata_dict.get('pitch_deg',0)
+          source_dict['z_m'] = npdata_dict.get('yaw_deg',0)
 
-          source_dict['roll_deg_per_second'] = npdata_dict.get('roll_deg_per_second',0)
-          source_dict['pitch_deg_per_second'] = npdata_dict.get('pitch_deg_per_second',0)
+          source_dict['x_m_per_second'] = npdata_dict.get('roll_deg_per_second',0)
+          source_dict['y_m_per_second'] = npdata_dict.get('pitch_deg_per_second',0)
           source_dict['yaw_deg_per_second'] = npdata_dict.get('yaw_deg_per_second',0)
 
 
@@ -1635,16 +1635,16 @@ def get_sourcepose_from_dict(npdata_dict, transform_dict = None):
           yaw_deg = npdata_dict.get('pan_tilt_yaw_deg',0) - npdata_dict.get('yaw_deg',0)                
           [ar,ap,ayw]  = rotate_enu_angles([roll_deg, pitch_deg, 0 ],yaw_deg,'z')
           source_dict['roll_deg'] = ar
-          source_dict['pitch_deg'] = ap
+          source_dict['pitch_deg'] = npdata_dict.get('tilt_deg',0) - ap
           source_dict['yaw_deg'] = npdata_dict.get('pan_tilt_yaw_deg',0)
-          #logger.log_warn("Stabilize Calc r p stab for yaw: " + str([ar, ap, yaw_deg ]) , throttle_s = 5)
+          #logger.log_warn("Got PT Source Oreantation: " + str([source_dict['roll_deg'], source_dict['pitch_deg'], source_dict['yaw_deg'] ]) , throttle_s = 5)
 
           roll_deg_per_second = npdata_dict.get('roll_deg_per_second',0)
           pitch_deg_per_second = npdata_dict.get('pitch_deg_per_second',0)
           yaw_deg = npdata_dict.get('pan_tilt_yaw_deg',0) - npdata_dict.get('yaw_deg',0)                
           [ar,ap,ayw]  = rotate_enu_angles([roll_deg_per_second, pitch_deg_per_second, 0 ],yaw_deg,'z')
           source_dict['roll_deg_per_second'] = ar
-          source_dict['pitch_deg_per_second'] = ap
+          source_dict['pitch_deg_per_second'] = - ap
           source_dict['yaw_deg_per_second'] = npdata_dict.get('pan_tilt_yaw_deg_per_second',0)
          
 
@@ -1652,7 +1652,7 @@ def get_sourcepose_from_dict(npdata_dict, transform_dict = None):
           source_dict['roll_deg'] = npdata_dict.get('roll_deg',0)
           source_dict['pitch_deg'] = npdata_dict.get('pitch_deg',0)
           source_dict['yaw_deg'] = npdata_dict.get('yaw_deg',0)
-
+          #logger.log_warn("Got Source Oreantation: " + str([source_dict['roll_deg'], source_dict['pitch_deg'], source_dict['yaw_deg'] ]) , throttle_s = 5)
           source_dict['roll_deg_per_second'] = npdata_dict.get('roll_deg_per_second',0)
           source_dict['pitch_deg_per_second'] = npdata_dict.get('pitch_deg_per_second',0)
           source_dict['yaw_deg_per_second'] = npdata_dict.get('yaw_deg_per_second',0)
@@ -1663,7 +1663,7 @@ def get_sourcepose_from_dict(npdata_dict, transform_dict = None):
 
       for key in sourcepose.keys():
         sourcepose[key] = npt_dict[key]
-   
+      #logger.log_warn("Got Source Pose Oreantation: " + str([sourcepose['roll_deg'], sourcepose['pitch_deg'], sourcepose['yaw_deg'] ]) , throttle_s = 5)
   except Exception as e:
     logger.log_warn("Failed to Get NavPose From Dict: " + str(e) , throttle_s = 5.0)
     return sourcepose

@@ -97,7 +97,7 @@ SYSTEM_IF_KEYS = [
 NAVPOSE_NAV_FRAME_OPTIONS = ['ENU','NED','UKNOWN']
 NAVPOSE_ALT_FRAME_OPTIONS = ['WGS84','AMSL','UKNOWN'] # ['WGS84','AMSL','AGL','MSL','HAE','BAROMETER','UKNOWN']
 NAVPOSE_DEPTH_FRAME_OPTIONS = ['DEPTH','UKNOWN'] # ['MSL','TOC','DF','KB','DEPTH','UKNOWN']
-
+NAVPOSE_COMP_AVG = 1
 
 class NavPoseIF(NodeIF):
 
@@ -159,7 +159,9 @@ class NavPoseIF(NodeIF):
     pub_msg_dict['altitude_pub'] = NavPoseAltitude
     pub_msg_dict['depth_pub'] = NavPoseDepth
     pub_msg_dict['pan_tilt_pub'] = NavPosePanTilt
-              
+    
+    comp_avg = NAVPOSE_COMP_AVG
+    navpose_dict_list = []
     def __init__(self,
                 name = 'navpose',
                 namespace = None,
@@ -172,6 +174,7 @@ class NavPoseIF(NodeIF):
                 pub_orientation = False, pub_position = False,
                 pub_altitude = False, pub_depth = False,
                 pub_pan_tilt = False,
+                comp_avg = NAVPOSE_COMP_AVG,
                 info_dict = dict(),
                 msg_if = None,
                 node_if = None,
@@ -220,7 +223,7 @@ class NavPoseIF(NodeIF):
         self.pub_depth = pub_depth
         self.pub_pan_tilt = pub_pan_tilt
 
-
+        self.comp_avg = comp_avg
         ##############################  
         # Setup NodeIF Updates
         ##############################  
@@ -683,16 +686,34 @@ class NavPoseIF(NodeIF):
             ###################################
             # Pub NavPose Sub Topics               
             ####################################
-            
+            navpose_dict_list = copy.deepcopy(self.navpose_dict_list)
+            navpose_dict_list.append(np_dict)
+            if len(navpose_dict_list) > self.comp_avg:
+                navpose_dict_list.pop(0)
+            self.navpose_dict_list = navpose_dict_list    
+            npa_dict = dict()
+            for npd in navpose_dict_list:
+                for key in npd:
+                    vals = []
+                    npa_dict[key] = npd[key]
+                    if 'time' not in key and npd[key] != -999 and isinstance(npd[key],float) == True:
+                        try:
+                            vals.append(npd[key])
+                        except:
+                            pass
+                    if len(vals) > 0:
+                        npa_dict[key] = sum(vals) / len(vals)
+                        
+
             # Publish nav pose subs
             if self.pub_location == True:
                 pub_name = 'location_pub'
                 msg = self.pub_msg_dict[pub_name]()
                 # gps_fix pub
                 msg.timestamp = np_dict['time_location']
-                msg.latitude = np_dict['latitude']
-                msg.longitude = np_dict['longitude']
-                msg.location_m_per_sec = round(np_dict['location_m_per_sec'],3)
+                msg.latitude = npa_dict['latitude']
+                msg.longitude = npa_dict['longitude']
+                msg.location_m_per_sec = round(npa_dict['location_m_per_sec'],3)
                 self.publish_msg(pub_name,msg)
 
             if self.pub_heading == True:
@@ -700,9 +721,9 @@ class NavPoseIF(NodeIF):
                 msg = self.pub_msg_dict[pub_name]()
                 # gps_fix pub
                 msg.timestamp = np_dict['time_heading']
-                msg.heading_deg = round(np_dict['heading_deg'],3)
-                msg.heading_deg_per_sec = round(np_dict['heading_deg_per_sec'],3)
-                msg.heading_m_per_sec = round(np_dict['heading_m_per_sec'],3)
+                msg.heading_deg = round(npa_dict['heading_deg'],3)
+                msg.heading_deg_per_sec = round(npa_dict['heading_deg_per_sec'],3)
+                msg.heading_m_per_sec = round(npa_dict['heading_m_per_sec'],3)
                 self.publish_msg(pub_name,msg)
 
             if self.pub_orientation == True:
@@ -710,12 +731,12 @@ class NavPoseIF(NodeIF):
                 msg = self.pub_msg_dict[pub_name]()
                 # gps_fix pub
                 msg.timestamp = np_dict['time_orientation']
-                msg.roll_deg = round(np_dict['roll_deg'],3)
-                msg.pitch_deg = round(np_dict['pitch_deg'],3)
-                msg.yaw_deg = round(np_dict['yaw_deg'],3)
-                msg.roll_deg_per_sec = round(np_dict['roll_deg_per_sec'],3)
-                msg.pitch_deg_per_sec = round(np_dict['pitch_deg_per_sec'],3)
-                msg.yaw_deg_per_sec = round(np_dict['yaw_deg_per_sec'],3)
+                msg.roll_deg = round(npa_dict['roll_deg'],3)
+                msg.pitch_deg = round(npa_dict['pitch_deg'],3)
+                msg.yaw_deg = round(npa_dict['yaw_deg'],3)
+                msg.roll_deg_per_sec = round(npa_dict['roll_deg_per_sec'],3)
+                msg.pitch_deg_per_sec = round(npa_dict['pitch_deg_per_sec'],3)
+                msg.yaw_deg_per_sec = round(npa_dict['yaw_deg_per_sec'],3)
                 self.publish_msg(pub_name,msg)
 
             if self.pub_position == True:
@@ -723,14 +744,14 @@ class NavPoseIF(NodeIF):
                 msg = self.pub_msg_dict[pub_name]()
                 # gps_fix pub
                 msg.timestamp = np_dict['time_position']
-                msg.x_m = round(np_dict['x_m'],3)
-                msg.y_m = round(np_dict['y_m'],3)
-                msg.z_m = round(np_dict['z_m'],3)
+                msg.x_m = round(npa_dict['x_m'],3)
+                msg.y_m = round(npa_dict['y_m'],3)
+                msg.z_m = round(npa_dict['z_m'],3)
                 # The component msg has no velocity flag, so -999 is the flag:
                 # nepi_nav.update_navpose_dict_from_msg reads it back that way.
-                msg.x_m_per_sec = round(np_dict['x_m_per_sec'],3) if np_dict['has_velocity'] else -999
-                msg.y_m_per_sec = round(np_dict['y_m_per_sec'],3) if np_dict['has_velocity'] else -999
-                msg.z_m_per_sec = round(np_dict['z_m_per_sec'],3) if np_dict['has_velocity'] else -999
+                msg.x_m_per_sec = round(npa_dict['x_m_per_sec'],3) if np_dict['has_velocity'] else -999
+                msg.y_m_per_sec = round(npa_dict['y_m_per_sec'],3) if np_dict['has_velocity'] else -999
+                msg.z_m_per_sec = round(npa_dict['z_m_per_sec'],3) if np_dict['has_velocity'] else -999
                 self.publish_msg(pub_name,msg)
 
             if self.pub_altitude == True:
@@ -738,8 +759,8 @@ class NavPoseIF(NodeIF):
                 msg = self.pub_msg_dict[pub_name]()
                 # gps_fix pub
                 msg.timestamp = np_dict['time_altitude']
-                msg.altitude_m = round(np_dict['altitude_m'],3)
-                msg.altitude_m_per_sec = round(np_dict['altitude_m_per_sec'],3)
+                msg.altitude_m = round(npa_dict['altitude_m'],3)
+                msg.altitude_m_per_sec = round(npa_dict['altitude_m_per_sec'],3)
                 self.publish_msg(pub_name,msg)
 
             if self.pub_depth == True:
@@ -747,8 +768,8 @@ class NavPoseIF(NodeIF):
                 msg = self.pub_msg_dict[pub_name]()
                 # gps_fix pub
                 msg.timestamp = np_dict['time_depth']
-                msg.depth_m = round(np_dict['depth_m'],3)
-                msg.depth_m_per_sec = round(np_dict['depth_m_per_sec'],3)
+                msg.depth_m = round(npa_dict['depth_m'],3)
+                msg.depth_m_per_sec = round(npa_dict['depth_m_per_sec'],3)
                 self.publish_msg(pub_name,msg)
 
             if self.pub_pan_tilt == True:
@@ -756,10 +777,10 @@ class NavPoseIF(NodeIF):
                 msg = self.pub_msg_dict[pub_name]()
                 # gps_fix pub
                 msg.timestamp = np_dict['time_pan_tilt']
-                msg.pan_deg = round(np_dict['pan_deg'],3)
-                msg.tilt_deg = round(np_dict['tilt_deg'],3)
-                msg.pan_deg_per_sec = round(np_dict['pan_deg_per_sec'],3)
-                msg.tilt_deg_per_sec = round(np_dict['tilt_deg_per_sec'],3)
+                msg.pan_deg = round(npa_dict['pan_deg'],3)
+                msg.tilt_deg = round(npa_dict['tilt_deg'],3)
+                msg.pan_deg_per_sec = round(npa_dict['pan_deg_per_sec'],3)
+                msg.tilt_deg_per_sec = round(npa_dict['tilt_deg_per_sec'],3)
                 self.publish_msg(pub_name,msg)
 
             ###################################
